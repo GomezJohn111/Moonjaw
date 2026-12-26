@@ -18,7 +18,7 @@ A multiplayer fishing game on a small round planet.
 | `src/treasure.js`, `src/town.js` | Sunken chests; what the town builds, fireworks |
 | `src/forage.js`, `src/stats.js` | Things to pick up, gnomes and the duck; the five skills |
 | `src/fx.js` | Sparks, light flashes, electric arcs, and how a blow feels: the short freeze, the small shake, the view jumping closer |
-| `src/danger.js`, `src/events.js`, `server/stats.js` | Sharks, jellyfish, the thing in the Long Drop and its storm; eruptions, falling stars, the sea monster; hourly counts for the owner's page |
+| `src/danger.js`, `src/events.js`, `server/stats.js` | Sharks, jellyfish, the thing in the Long Drop and its storm; eruptions, falling stars, storms; hourly counts for the owner's page |
 | `src/animals.js`, `src/line.js`, `src/bigmap.js` | Land animals; fishing lines of other players; the world map you can spin |
 | `src/dev.js`, `src/icons.js` | Dev Mode; every drawn sign |
 | `src/look.js` | Clothes, hair, hats, faces and colours |

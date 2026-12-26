@@ -1,6 +1,6 @@
 // The shared world: who is here, who hit whom, who has which boat, chat, scores and reports.
 // Pure logic with no networking in it. server/node.js runs it for many players; the game itself runs a private copy when you play alone.
-import { BEAST, BIRDS, BOATS, EVENTS, EVERY, FEST, FISH, FORMS, GEAR, HP, MUTS, PEOPLE, POWERS, REGIONS, SHIELD, TOOLS, order, suits } from '../src/data.js'
+import { BIRDS, BOATS, EVENTS, EVERY, FEST, FISH, FORMS, GEAR, HP, MUTS, PEOPLE, POWERS, REGIONS, SHIELD, TOOLS, order, suits } from '../src/data.js'
 import { COLS, Stats } from './stats.js'
 
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null)
@@ -38,7 +38,7 @@ export class Room {
   hello(c, m) {
     if (this.people.size >= MAX) { this.to(c, { t: 'full' }); return }
     c.key = clean(m.key, 64) || `guest-${Math.random().toString(36).slice(2)}`; c.id = this.next++; this.rename(c, m.name); c.look = this.looks(m.look); c.shield = this.now() + SHIELD * 1000
-    this.to(c, { t: 'welcome', id: c.id, clock: this.clock, name: c.name, players: [...this.people.values()].map((q) => this.face(q)), boats: this.boats.map((b) => [b.d, b.f, b.s]), birds: this.birds, town: this.order(), fest: this.contest(c), event: this.event, beast: this.beast && { hp: this.beast.hp, max: this.beast.max }, world: this.world })
+    this.to(c, { t: 'welcome', id: c.id, clock: this.clock, name: c.name, players: [...this.people.values()].map((q) => this.face(q)), boats: this.boats.map((b) => [b.d, b.f, b.s]), birds: this.birds, town: this.order(), fest: this.contest(c), event: this.event, world: this.world })
     this.people.set(c.id, c); this.stats.add('joins'); this.all({ t: 'join', ...this.face(c) }, c); this.to(c, this.scores(c))
   }
   rename(c, n) { let s = clean(n, 16) || 'Angler'; const used = new Set([...this.people.values()].filter((q) => q !== c).map((q) => q.name.toLowerCase())); for (let i = 2, b = s; used.has(s.toLowerCase()); i++) s = `${b.slice(0, 13)} ${i}`; c.name = s; const e = this.board[c.key]; if (e) e.name = s }
@@ -72,8 +72,6 @@ export class Room {
     scores(c) { this.to(c, this.scores(c)) },
     // hurt by something that is not a player: sharks, lava, lightning. The player's own screen notices it
     ouch(c, m, t) { const d = num(m.d, 1, 45); if (!d || c.dead || c.dev || t < c.shield || t - (c.ouch || 0) < 500) return; c.ouch = c.hurt = t; c.hp = Math.max(0, c.hp - Math.round(d * (c.tough ? 0.67 : 1))); const w = clean(m.w, 12); this.all({ t: 'hp', id: c.id, hp: c.hp, by: 0, w }); if (c.hp === 0) { c.dead = t; this.unseat(c); this.stats.add('kos'); this.all({ t: 'ko', id: c.id, by: 0, w }) } },
-    // hitting the sea monster. Everyone who helped is paid when it gives up
-    harm(c, m, t) { const B = this.beast, w = (Object.hasOwn(TOOLS, m.w) && TOOLS[m.w]) || (c.power?.id === m.w && POWERS[m.w]); if (!B || B.hp <= 0 || !w?.dmg || c.dead || t - (c.harm || 0) < w.wait * 800) return; c.harm = t; B.hp = Math.max(0, B.hp - w.dmg); B.by.add(c.id); if (B.hp > 0) return this.all({ t: 'beast', hp: B.hp, max: B.max }); this.all({ t: 'beast', hp: 0, max: B.max, by: [...B.by] }); this.event.end = Math.min(this.event.end, this.clock + 6); this.beast = null },
     offer(c, m, t) { if (this.event || t - (this.offered || -1e9) < 480000) return this.to(c, { t: 'note', x: 'The mountain rumbles, but nothing more. Try again later' }); if (!c.p || apart(c.p[0], PLACES.find((p) => p[0] === 'ember')[1]) > 14) return; this.offered = t; this.start('erupt'); this.all({ t: 'offer', n: c.name }) }, // an ember stone dropped into the crater
     eat(c, m, t) { if (c.dead || t - (c.ate || 0) < 4000) return; c.ate = t; c.hp = Math.min(HP, c.hp + 30); this.all({ t: 'hp', id: c.id, hp: c.hp }) },
     mend(c, m, t) { const P = POWERS.light; if (c.power?.id !== 'light' || !c.p || t - (c.mended || 0) < P.wait * 900) return; c.mended = t; for (const q of this.people.values()) if (!q.dead && q.p && apart(q.p[0], c.p[0]) < 12) { q.hp = Math.min(HP, q.hp + P.heal); this.all({ t: 'hp', id: q.id, hp: q.hp }) } this.all({ t: 'mend', id: c.id }) },
@@ -102,9 +100,9 @@ export class Room {
   }
   calm() { this.world = { grav: 1, wx: null }; this.all({ t: 'world', ...this.world }); for (const q of this.people.values()) { if (q.power) { q.power = null; this.all({ t: 'power', id: q.id, w: null }) } if (q.form) { q.form = ''; this.all({ t: 'form', id: q.id, z: '' }) } } } // the last developer has gone: everything back to normal
   // --- things that happen to everyone at once ---
-  start(e, at) { const E = EVENTS[e]; this.beast = e === 'monster' ? { hp: BEAST.hp * (1 + 0.5 * Math.max(0, this.people.size - 1)), by: new Set() } : null; if (this.beast) this.beast.max = this.beast.hp; this.event = { e, at: at || E.at || this.busiest(), seed: Math.floor(this.rand() * 1e6), start: this.clock + 5, end: this.clock + 5 + E.len }; this.all({ t: 'event', ...this.event, ...(this.beast && { max: this.beast.max }) }) }
+  start(e, at) { const E = EVENTS[e]; this.event = { e, at: at || E.at || this.busiest(), seed: Math.floor(this.rand() * 1e6), start: this.clock + 5, end: this.clock + 5 + E.len }; this.all({ t: 'event', ...this.event }) }
   stop() { if (!this.event) return; this.event = null; this.eventN = Math.floor((this.clock - EVERY.first) / EVERY.event); // never two in a row without a rest
-    this.beast = null; this.all({ t: 'event', e: null }) }
+    this.all({ t: 'event', e: null }) }
   happen() {
     if (this.event) { if (this.clock > this.event.end) this.stop(); return } const k = Math.floor((this.clock - EVERY.first) / EVERY.event); if (this.eventN == null && !this.trust) this.eventN = k; if (k < 0 || k === this.eventN || !this.people.size || this.fest?.s === 'on') return; this.eventN = k
     const l = Object.entries(EVENTS).filter(([, E]) => E.own); let n = this.rand() * l.reduce((s, [, E]) => s + E.own, 0); for (const [e, E] of l) if ((n -= E.own) <= 0) return this.start(e)

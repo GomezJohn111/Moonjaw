@@ -170,11 +170,10 @@ export const RIGS = [{ name: 'As it comes' }, { name: 'Sail', model: 'b_sail', e
 
 // Things that happen to everyone at once. len: seconds. own: also comes round by itself
 export const EVENTS = {
-  erupt: { name: 'The volcano is waking up', soon: 'Ember Isle is about to erupt', at: 'ember', len: 100, own: 3 }, stars: { name: 'Falling stars', soon: 'Stars are falling', len: 100, own: 3 }, frenzy: { name: 'Fish frenzy', soon: 'The fish have gone mad', len: 120, own: 4 }, monster: { name: 'Sea monster', soon: 'Something huge is coming to shore', len: 160, own: 3 }, moon: { name: 'Moon hour', soon: 'Everything weighs less', len: 75 },
+  erupt: { name: 'The volcano is waking up', soon: 'Ember Isle is about to erupt', at: 'ember', len: 100, own: 3 }, stars: { name: 'Falling stars', soon: 'Stars are falling', len: 100, own: 3 }, frenzy: { name: 'Fish frenzy', soon: 'The fish have gone mad', len: 120, own: 4 }, moon: { name: 'Moon hour', soon: 'Everything weighs less', len: 75 },
   bolts: { name: 'Lightning storm', soon: 'The sky is angry', len: 60 }, quake: { name: 'Earthquake', soon: 'The ground is moving', len: 25 }, doom: { name: 'Meteors', soon: 'The sky is falling', len: 60 },
 }
 export const EVERY = { event: 420, first: 200 } // seconds between things that happen by themselves
-export const BEAST = { hp: 420, pay: 150 } // the sea monster, and what everyone who helped gets
 
 // Dev Mode. powers: a bolt you throw with R. dmg: how much it hurts; freeze: seconds; heal: for you and those near you
 export const POWERS = {
@@ -246,7 +245,7 @@ export const TOOLS = {
   harpoon: { name: 'Harpoon launcher', desc: 'Slow, heavy and very convincing', cost: 280, dmg: 45, wait: 2.2, speed: 72, drop: 2, model: 'harpoon' },
   paddle: { name: 'Paddle', desc: 'For close quarters', cost: 110, dmg: 24, wait: 0.75, reach: 2.6, model: 'paddle' },
   bow: { name: 'Bow', desc: 'Quiet and quick. Good for birds a long way up', cost: 130, dmg: 24, wait: 1, speed: 62, drop: 3.6, model: 'bow' },
-  crossbow: { name: 'Crossbow', desc: 'Flies almost straight and hits hard. Sea monsters hate it', cost: 420, dmg: 38, wait: 1.8, speed: 90, drop: 1.4, model: 'crossbow' },
+  crossbow: { name: 'Crossbow', desc: 'Flies almost straight and hits hard', cost: 420, dmg: 38, wait: 1.8, speed: 90, drop: 1.4, model: 'crossbow' },
 }
 export const EXTRAS = {
   crown: { name: 'Crown', desc: 'Does nothing at all. Looks terrific', cost: 500 },

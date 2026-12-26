@@ -5,7 +5,7 @@ import { STEP, blocked, bodies, footing, ground, height, molten } from './world.
 import { floor, inRoom } from './rooms.js'
 import { bubbles, ring, splash } from './splash.js'
 import { ui } from './ui.js'
-import { sfx, swimming } from './audio.js'
+import { sfx } from './audio.js'
 import { land, under } from './prints.js'
 import { gravity } from './events.js'
 import { gain, stat } from './stats.js'
@@ -28,7 +28,6 @@ export function ledge() { // a dock or bank close enough to climb on to from the
 }
 // I: x, y stick; run; jump (just pressed) and up (held); down; camF, right; lock: camera follows; free: may move at all; drown(): too tired. sinking: the game moves you
 export function move(dt, I) {
-  swimming(P.swim ? 0.12 + P.speed / 4.5 : 0, P.under)
   const { x, y, camF, right, room } = I, il = Math.hypot(x, y), t = I.t; was.copy(P.vel)
   if (I.sinking) return
   if (P.fly) return soar(dt, I)

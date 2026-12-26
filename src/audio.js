@@ -1,5 +1,5 @@
 // Every sound is synthesised, so there are no audio files to load.
-let doom, dreadful = 0, ac, out, wet, sea, rain, gale, roof, lap, muted = false, buf, drops = 0, indoors = false
+let doom, dreadful = 0, ac, out, wet, sea, rain, gale, roof, muted = false, buf, drops = 0, indoors = false
 export function start() {
   if (ac) return ac.resume()
   ac = new (window.AudioContext || window.webkitAudioContext)()
@@ -14,7 +14,7 @@ export function start() {
   const loop = (type, freq, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f).connect(g).connect(out); s.start(0, Math.random()); return g }
   rain = loop('highpass', 2400, 0.4); gale = loop('bandpass', 330, 0.9)
   { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 190; doom = ac.createGain(); doom.gain.value = 0; for (const [hz, type, v] of [[36.7, 'sawtooth', 0.5], [38.4, 'sawtooth', 0.5], [55.2, 'sine', 0.9], [77.9, 'triangle', 0.35]]) { const o = ac.createOscillator(), k = ac.createGain(); o.type = type; o.frequency.value = hz; k.gain.value = v; o.connect(k).connect(f); o.start() } f.connect(doom).connect(out) }
-  roof = loop('lowpass', 620, 0.8); lap = loop('bandpass', 620, 0.7)
+  roof = loop('lowpass', 620, 0.8)
   setInterval(tune, 380); setInterval(patter, 55)
 }
 export function setMuted(m) { muted = m; if (out) out.gain.setTargetAtTime(m ? 0 : 0.6, ac.currentTime, 0.05) }
@@ -23,7 +23,8 @@ export function weather(r, w, under, room) { if (!ac) return; drops = under ? 0 
 // single drops landing close by, on top of the hiss of the rain
 function patter() { if (!ac || muted || drops < 0.1 || document.hidden || Math.random() > drops * 0.75) return; const f = 900 + Math.random() * 1900; Math.random() < 0.55 ? tone(f * (indoors ? 0.3 : 1), 0.045, { to: f * (indoors ? 0.2 : 0.55), vol: (indoors ? 0.05 : 0.03) * (0.4 + Math.random()), type: 'sine', attack: 0.002 }) : burst(f * (indoors ? 0.5 : 1.6), 0.035, 0.05 * (0.4 + Math.random()), 'bandpass', 1.6) }
 export function dread(v) { if (!ac || Math.abs(v - dreadful) < 0.02) return; dreadful = v; doom.gain.setTargetAtTime(v * 0.17, ac.currentTime, 1.2) } // a hum too low to place, over deep water
-let wash = 0; export function swimming(v, under) { if (!ac) return; v = Math.min(1, v); if (Math.abs(v - wash) < 0.04) return; wash = v; lap.gain.setTargetAtTime(v * (under ? 0.1 : 0.2), ac.currentTime, 0.16) } // water rushing past while you swim
+// water running off a hand: many tiny bubbles, each a short note that slides up. That, not hiss, is what makes a sound wet
+function trickle(n, at, span, v, low = 380, high = 1000) { for (let i = 0; i < n; i++) { const u = Math.random(), f = low * (high / low) ** Math.random(); tone(f, 0.045 + Math.random() * 0.05, { to: f * (1.15 + Math.random() * 0.4), vol: v * (1 - u * 0.65) * (0.5 + Math.random() * 0.5), type: 'sine', at: at + u * span, attack: 0.004 }) } }
 // a voice without words: a buzz shaped by two moving resonances, the way a mouth does it
 const VOWELS = [[730, 1090], [530, 1840], [390, 1990], [570, 840], [440, 1020], [640, 1190]]
 function say(pitch, dur, { vol = 0.1, v = Math.floor(Math.random() * 6), to = v, bend = 1, at = 0, size = 1 } = {}) {
@@ -77,7 +78,8 @@ export const sfx = {
   gape: () => { burst(140, 1.5, 0.5, 'lowpass', 1.4, { attack: 1.1, to: 420 }); say(52, 1.5, { v: 0, to: 3, bend: 1.7, vol: 0.3, size: 0.6 }) },
   chomp2: () => { burst(90, 0.5, 0.9, 'lowpass', 1); burst(1400, 0.09, 0.3, 'bandpass', 1.4); tone(120, 0.24, { to: 45, vol: 0.35 }); burst(520, 0.3, 0.3, 'bandpass', 0.8, { at: 0.06 }) },
   crackle: (v = 1) => { for (let i = 0; i < 3; i++) burst(3200 + Math.random() * 2600, 0.022, 0.07 * v, 'bandpass', 2.4, { at: i * 0.03 + Math.random() * 0.03 }); tone(118, 0.09, { type: 'sawtooth', vol: 0.022 * v }) },
-  thunder: () => { burst(90, 2.6, 0.9, 'lowpass', 1); burst(240, 0.7, 0.35, 'lowpass', 1); setTimeout(() => burst(70, 2.2, 0.6, 'lowpass', 1), 420) }, bubble: () => tone(300 + Math.random() * 300, 0.09, { to: 900, vol: 0.05, type: 'sine' }), stroke: (v = 1) => { burst(480, 0.42, 0.34 * v, 'bandpass', 0.7, { attack: 0.07, to: 1250 }); burst(1900, 0.3, 0.1 * v, 'bandpass', 0.8, { at: 0.12, attack: 0.05 }); for (let i = 0; i < 3; i++) tone(700 + Math.random() * 700, 0.05, { to: 1300 + Math.random() * 600, vol: 0.035 * v, type: 'sine', at: 0.22 + i * 0.07 + Math.random() * 0.05 }) }, kick: () => { burst(300, 0.34, 0.3, 'lowpass', 1, { attack: 0.08, to: 160 }); sfx.bubble() }, clink: (v = 1) => { tone(1850 + Math.random() * 160, 0.16, { to: 1500, vol: 0.05 * v, type: 'triangle' }); burst(2600, 0.04, 0.16 * v, 'bandpass', 2) }, scorch: () => burst(3000, 0.5, 0.14, 'highpass', 0.7, { to: 1200 }), bitten: () => { burst(520, 0.09, 0.5, 'bandpass', 2); burst(260, 0.16, 0.5, 'lowpass', 2, { at: 0.07 }) }, pant: () => burst(1300, 0.2, 0.07, 'bandpass', 1.4),
+  thunder: () => { burst(90, 2.6, 0.9, 'lowpass', 1); burst(240, 0.7, 0.35, 'lowpass', 1); setTimeout(() => burst(70, 2.2, 0.6, 'lowpass', 1), 420) }, bubble: () => tone(300 + Math.random() * 300, 0.09, { to: 900, vol: 0.05, type: 'sine' }), stroke: (v = 1) => { const r = 0.88 + Math.random() * 0.24; burst(820 * r, 0.36, 0.17 * v, 'lowpass', 0.6, { attack: 0.06, to: 260 }); tone(250 * r, 0.16, { to: 130 * r, vol: 0.045 * v, type: 'sine', attack: 0.03 }); trickle(11, 0.09, 0.38, 0.05 * v) }, // a hand goes in, then water runs off it
+  kick: () => { burst(230, 0.2, 0.13, 'lowpass', 0.7, { attack: 0.05, to: 120 }); trickle(4, 0.04, 0.26, 0.05, 260, 620) }, clink: (v = 1) => { tone(1850 + Math.random() * 160, 0.16, { to: 1500, vol: 0.05 * v, type: 'triangle' }); burst(2600, 0.04, 0.16 * v, 'bandpass', 2) }, scorch: () => burst(3000, 0.5, 0.14, 'highpass', 0.7, { to: 1200 }), bitten: () => { burst(520, 0.09, 0.5, 'bandpass', 2); burst(260, 0.16, 0.5, 'lowpass', 2, { at: 0.07 }) }, pant: () => burst(1300, 0.2, 0.07, 'bandpass', 1.4),
   good: (n = 0) => tone(520 * 2 ** (n / 12), 0.16, { vol: 0.16 }),
   gold: () => { tone(880, 0.12, { vol: 0.16 }); tone(1318, 0.26, { vol: 0.16, at: 0.06 }) },
   miss: () => tone(190, 0.2, { to: 110, vol: 0.2 }),

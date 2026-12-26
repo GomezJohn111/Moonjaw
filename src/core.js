@@ -5,7 +5,7 @@ import { Renderer } from './render.js'
 import { tidy } from './look.js'
 
 const KEY = 'small-fry-1' + (import.meta.env.DEV ? new URLSearchParams(location.search).get('slot') || '' : '')
-export const fresh = () => ({ coins: 0, bag: [], log: {}, birds: {}, gear: { rod: 0, line: 0, lure: 0, bag: 0, oars: 0, coat: 0, boots: 0, fins: 0, tank: 0 }, tools: {}, extras: {}, quests: {}, legend: false, daily: null, streak: { n: 0, last: 0, best: 0 }, sets: {}, chests: {}, map: 0, gold: null, golds: 0, wins: 0, items: {}, bait: '', xp: {}, gnomes: {}, pets: {}, picked: null, beasts: 0 })
+export const fresh = () => ({ coins: 0, bag: [], log: {}, birds: {}, gear: { rod: 0, line: 0, lure: 0, bag: 0, oars: 0, coat: 0, boots: 0, fins: 0, tank: 0 }, tools: {}, extras: {}, quests: {}, legend: false, daily: null, streak: { n: 0, last: 0, best: 0 }, sets: {}, chests: {}, map: 0, gold: null, golds: 0, wins: 0, items: {}, bait: '', xp: {}, gnomes: {}, pets: {}, picked: null })
 export const GFX = { // what each quality level means. res: sharpness, shadow: shadow map size, grass and sky: how much is drawn
   low: { res: 0.6, shadow: 0, grass: 0.25, sky: 0.4 }, medium: { res: 0.8, shadow: 1024, grass: 0.6, sky: 0.7 }, high: { res: 1, shadow: 2048, grass: 1, sky: 1 }, ultra: { res: 1.4, shadow: 4096, grass: 1, sky: 1 },
 }

@@ -4,7 +4,6 @@ import { Builder, R, T, V, angle, clamp } from './geo.js'
 import { plain } from './render.js'
 import { G, P, scene } from './core.js'
 import { POWERS, TOOLS } from './data.js'
-import { parts as beast } from './events.js'
 import { arc, burst, flare, hitstop, nudge, puff, punch } from './fx.js'
 import { one } from './assets.js'
 import { height, platformAt } from './world.js'
@@ -36,14 +35,13 @@ export function aimAt(w, cam, from, ray, up) {
   const look = (p, then, slack) => { const v = p.clone().sub(o), l = v.length(), a = Math.acos(Math.min(1, v.dot(ray) / l)) / slack; if (l < 80 && a < 1 && a < bd) { bd = a; to = then } }
   for (const b of flock) if (b.back <= G.now && b.b) { const p = where(b, G.now).clone(); look(p, (t) => where(b, G.now + t).clone(), 0.035 + 0.45 / p.distanceTo(o)) }
   for (const q of crowd.values()) if (q.solid) { const p = q.mid.clone(); look(p, () => p, 0.3 / p.distanceTo(o) + 0.012) }
-  for (const b of beast) { const p = b.p.clone(); look(p, () => p, b.r * 0.8 / p.distanceTo(o)) }
   if (!to) { const p = o.clone().addScaledVector(ray, 45); return p.sub(from).normalize() }
   let t = 0.2, p; for (let i = 0; i < 4; i++) { p = to(t).addScaledVector(up, 0.5 * K.drop * t * t); t = p.distanceTo(from) / K.speed } return p.sub(from).normalize()
 }
 export function swing() { // the paddle: whoever is in front of you, near enough
   let best = null; for (const q of crowd.values()) { if (!q.solid) continue; const d = angle(q.dir, P.dir) * R, f = q.dir.clone().sub(P.dir).normalize().dot(P.face); if (d < TOOLS.paddle.reach && (f > 0.25 || d < 0.8) && (!best || d < best.d)) best = { q, d } }
   sfx.swing(); const up = P.dir, side = V().crossVectors(P.face, up), mid = P.mid.clone().addScaledVector(up, 0.12), on = (a) => mid.clone().addScaledVector(P.face, Math.cos(a) * 1.35).addScaledVector(side, Math.sin(a) * 1.35); for (let i = 0; i < 9; i++) arc(on(1.25 - i * 0.27), on(1.25 - (i + 1) * 0.27), { jag: 0, n: 1, l: 0.09 + i * 0.013, w: 0.02 + i * 0.006, c: 0xf6fbff }) // the sweep of it hangs in the air
-  P.vel.addScaledVector(P.face, 1.6); if (best) { net.send({ t: 'hit', to: best.q.id, w: 'paddle' }); impact(best.q.mid.clone().lerp(P.mid, 0.25), 0.9) } else { const b = beast.find((b) => b.p.distanceTo(P.mid) < b.r + 3.2); if (b) { net.send({ t: 'harm', w: 'paddle' }); impact(P.mid.clone().addScaledVector(b.p.clone().sub(P.mid).normalize(), 1.5), 0.9, 0x9fe0c0) } }
+  P.vel.addScaledVector(P.face, 1.6); if (best) { net.send({ t: 'hit', to: best.q.id, w: 'paddle' }); impact(best.q.mid.clone().lerp(P.mid, 0.25), 0.9) }
 }
 export function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -52,7 +50,6 @@ export function updateShots(dt) {
     if (s.mine) {
       for (const b of flock) if (b.back <= G.now && b.p.distanceToSquared(s.p) < 40 && near(a, s.p, where(b, G.now)) < 0.5 + b.kind.size * 0.32) { b.back = G.now + 2; net.send({ t: 'bird', i: b.i }); impact(s.p, 0.45); burst(s.p, up, 12, { pow: 2.4, l: 1.3, s: 0.07, g: 1.6, c: 0xf6f2ea, glow: false, drag: 3 }); done = true; break } // the world confirms and says who gets it
       if (!done) for (const q of crowd.values()) if (q.solid && near(a, s.p, q.mid) < 0.72) { net.send({ t: 'hit', to: q.id, w: s.w }); impact(s.p, clamp(K.dmg / 40, 0.35, 1)); done = true; break }
-      if (!done) for (const b of beast) if (near(a, s.p, b.p) < b.r) { net.send({ t: 'harm', w: s.w }); impact(s.p, clamp(K.dmg / 36, 0.35, 1), 0x9fe0c0); burst(s.p, up, 8, { pow: 4, s: 0.12, c: 0x9fe0c0, g: 8, l: 0.6 }); done = true; break }
     } else if (near(a, s.p, P.mid || a.clone().multiplyScalar(2)) < 0.6) done = true
     if (!done) { const d = s.p.clone().normalize(), r = s.p.length() - R, g = platformAt(d)?.h ?? height(d); if (r < Math.max(g, 0)) { done = true; if (g < 0) { splash(d, long[s.w] ? 14 : 7, long[s.w] ? 0.9 : 0.55); sfx.plop() } else sfx.tick(); if (g >= 0) G.struck?.(d, r) } }
     if (done && POWERS[s.w]) burst(s.p, up, 14, { pow: 5, s: 0.16, c: K.col, g: 5, l: 0.7 })

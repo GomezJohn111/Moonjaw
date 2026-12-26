@@ -16,7 +16,7 @@ import { ui } from './ui.js'
 import { dread, sfx } from './audio.js'
 
 export const zones = DANGERS.map((z) => ({ ...z, d: ll(...z.ll), live: null, warned: -99 }))
-export const WHO = { shark: 'A shark', jelly: 'A jellyfish', serpent: 'The sea serpent', kraken: 'Something with too many arms', deep: 'The thing at the bottom of the Long Drop', lava: 'The volcano', bolt: 'Lightning', rock: 'A falling rock', monster: 'The sea monster' }
+export const WHO = { shark: 'A shark', jelly: 'A jellyfish', serpent: 'The sea serpent', kraken: 'Something with too many arms', deep: 'The thing at the bottom of the Long Drop', lava: 'The volcano', bolt: 'Lightning', rock: 'A falling rock' }
 let sore = 0
 export function hurt(n, what, from = null) { G.blow = from; if (P.safe || G.t < sore || ['down', 'drown', 'ashore', 'title', 'style'].includes(G.mode) || P.room) return false; sore = G.t + 0.7; net.send({ t: 'ouch', d: n, w: what }); return true } // the shared world takes the health away
 const put = (g, d, h, f) => stand(g, d, R + h, f), body = (n, s = 1) => { const g = new THREE.Group(), m = one(n); m.scale.setScalar(s); g.add(m); g.m = m; if (KIND[n]) limber(g, m, n); scene.add(g); return g }

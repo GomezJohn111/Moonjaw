@@ -25,7 +25,7 @@ import { arc, buildFx, burst, feel, hitstop, nudge, puff, punch, updateFx } from
 import { give, have, hideForage, nearby, secretBodies, updateForage } from './forage.js'
 import { buildAnimals, herd, hideAnimals, pet, scatter, updateAnimals } from './animals.js'
 import { WHO, hurt, updateDangers, zones } from './danger.js'
-import { ev, eventSpot, felt, hideEvents, jolt, on as happening, setEvent, shake, updateEvents, world as skyWorld, wounded } from './events.js'
+import { ev, eventSpot, felt, jolt, on as happening, setEvent, shake, updateEvents, world as skyWorld } from './events.js'
 import { closer, openMap, turnTo, warmMap } from './bigmap.js'
 import { dev, order as devOrder, panel as devPanel, refused, signIn } from './dev.js'
 import { closeStyle, openStyle, placeStyle, styleRoom, styling, tapBody } from './wardrobe.js'
@@ -187,13 +187,13 @@ ui.$('say').addEventListener('focusout', (e) => { if (!ui.$('say').contains(e.re
 const nameOf = (id) => (id === net.id ? 'You' : crowd.get(id)?.name || 'Someone')
 let scores = null, tellBirds = 0
 Object.assign(net.on, {
-  welcome(m) { empty(); for (const q of m.players) arrive(q); m.boats.forEach((b, i) => { if (b[0] || boats[i] !== P.last) setBoat(i, b, true); else boats[i].seats = b[2] }); m.birds.forEach((t, i) => { if (flock[i]) flock[i].back = t }); P.hp = 100; G.town = m.town; unlock(m.town?.n || 0); G.fest = m.fest; festCall = ''; dev.on = P.safe = false; G.power1 = null; P.fly = false; P.frozen = 0; me.a.form(''); world2(m.world || { grav: 1, wx: null }); setEvent(m.event ? { ...m.event, ...(m.beast && { max: m.beast.max }) } : null, true); if (m.beast) ev.hp = m.beast.hp; if (P.boat) leaveBoat(true); if (m.name !== save.name && net.online) ui.line('', `You are ${m.name} here`, 'news') },
+  welcome(m) { empty(); for (const q of m.players) arrive(q); m.boats.forEach((b, i) => { if (b[0] || boats[i] !== P.last) setBoat(i, b, true); else boats[i].seats = b[2] }); m.birds.forEach((t, i) => { if (flock[i]) flock[i].back = t }); P.hp = 100; G.town = m.town; unlock(m.town?.n || 0); G.fest = m.fest; festCall = ''; dev.on = P.safe = false; G.power1 = null; P.fly = false; P.frozen = 0; me.a.form(''); world2(m.world || { grav: 1, wx: null }); setEvent(m.event, true); if (P.boat) leaveBoat(true); if (m.name !== save.name && net.online) ui.line('', `You are ${m.name} here`, 'news') },
   join(m) { arrive(m); ui.line('', `${m.n} arrived`, 'news') }, left(m) { const q = crowd.get(m.id); if (q) ui.line('', `${q.name} left`, 'news'); leave(m.id) },
   s(m) { for (const p of m.p) if (p[0] !== net.id) heard(p); for (const [i, d, f, v] of m.b) { const b = boats[i]; if (!(P.boat === b && P.seat === 0)) { b.to = { dir: V(...d), face: V(...f) }; if (v != null) b.v = v } } },
   look(m) { if (m.id !== net.id) restyle(m.id, m.l, m.n); else net.name = m.n },
   chat(m) { if (muted.has(m.id)) return; if (save.chat) ui.line(m.id === net.id ? net.name : m.n, m.x); if (m.id !== net.id) { says(m.id, m.x); sfx.ui() } else G.lips = 0.5 + Math.min(4.5, m.x.length * 0.055) },
   note(m) { ui.toast(m.x) }, thanks() { ui.toast('Thank you. It has been sent', 3200) }, full() { ui.toast('That server is full, so you are playing alone', 5000) },
-  event(m) { setEvent(m) }, beast(m) { const pay = wounded(m); if (pay) { save.coins += pay; save.beasts++; gain('power', 25); ui.toast(`You helped drive it off! ${pay} coins`, 5000); persist(); hud() } }, offer(m) { ui.line('', `${m.n} threw an ember stone into the volcano`, 'news') }, world(m) { world2(m) },
+  event(m) { setEvent(m) }, offer(m) { ui.line('', `${m.n} threw an ember stone into the volcano`, 'news') }, world(m) { world2(m) },
   dev(m) { if (m.no) return refused(m.no); if (m.on) { ui.banner('DEV HAS ARRIVED', m.n, 'dev', 5200); ui.line('', `${m.n} has turned Dev Mode on`, 'news'); sfx.dev(); jolt(0.5) } else ui.line('', `${m.n} has turned Dev Mode off`, 'news'); if (m.id === net.id) { dev.on = P.safe = m.on; if (m.on) { if (ui.panel) ui.close(); setTimeout(() => { if (dev.on && !ui.panel) go('dev') }, 5000) } else { P.fly = false; dev.form = ''; if (P.h > ground(P.dir).h + 1) P.air = true } } else { const q = crowd.get(m.id); if (q) { q.dev = m.on; q.el.classList.toggle('dev', m.on) } } },
   form(m) { if (m.id === net.id) { me.a.form(m.z); dev.form = m.z; sfx.magic(); burst(at(P.dir, P.h + 1), P.dir, 26, { pow: 4, s: 0.14, c: 0xffe9a0 }) } else reshape(m.id, m.z) }, power(m) { if (m.id !== net.id) { const q = crowd.get(m.id); if (q) q.power = m.w; return } G.power1 = m.w ? { id: m.w } : null; if (m.w) { sfx.magic(); ui.banner(`You have the power of ${POWERS[m.w].name.toLowerCase()}`, touch ? 'Press the coloured button to use it' : 'Press R to use it', 'good', 3600) } },
   boost(m) { boost(m.k, m.x, m.s); if (m.x) { sfx.magic(); ui.toast(`You feel ${{ speed: 'very fast', luck: 'very lucky', power: 'very strong', breath: 'full of air' }[m.k] || 'different'}`, 3000) } }, gift(m) { save.coins += m.coins; sfx.coin(); ui.toast(`A gift: ${m.coins} coins`, 3000); persist(); hud() },
@@ -553,7 +553,7 @@ function step(dt) {
   if (!shut || !P.room) {
     updateShoal(dt, U.uLight.value); updateTreasure(dt)
     updateBoats(dt, t); updateFlock(dt, G.now, P.mid); updateAnimals(dt); if (started) updateForage(dt)
-  } else { hideShoal(); hideAnimals(); hideForage(); hideEvents(); for (const b of flock) if (b.b) b.b.g.visible = false }
+  } else { hideShoal(); hideAnimals(); hideForage(); for (const b of flock) if (b.b) b.b.g.visible = false }
   G.saying = saying(dt); ownSign(); updateFx(dt); if (started) { updateDangers(dt); updateEvents(dt); forceSign() } updateCrowd(dt, t); updateShots(dt); updateSplash(dt); updateTown(dt); updateVoice(dt); festival(); if (started) tellWorld(dt)
 
   // --- light, water, sound ---
