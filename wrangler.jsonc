@@ -1,0 +1,10 @@
+{
+  // Settings for putting the game online on Cloudflare. Nothing is sent there until someone runs the deploy command.
+  "name": "small-fry",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/play", "/admin/api"] },
+  "durable_objects": { "bindings": [{ "name": "WORLD", "class_name": "World" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }],
+  "observability": { "enabled": true }
+}

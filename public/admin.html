@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Small Fry admin</title>
+<style>
+  :root { --ink: #2a3048; --paper: #fdf6e6; --paper2: #f1e5cb; --red: #b23b2a; --gold: #f6c453; --soft: #55536a }
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 16px/1.45 system-ui, sans-serif; background: var(--paper2); color: var(--ink); padding: 24px 16px 48px }
+  main { max-width: 760px; margin: 0 auto }
+  h1 { font-size: 26px; margin-bottom: 16px }
+  .box { background: var(--paper); border-radius: 14px; padding: 16px; margin-bottom: 12px }
+  input, select, button { font: inherit; color: inherit; border-radius: 10px; min-height: 42px; padding: 8px 12px }
+  input, select { border: 2px solid #d8c69e; background: #fffdf6 }
+  button { border: 0; background: var(--paper2); font-weight: 700; cursor: pointer }
+  button.go { background: var(--gold) } button.danger { color: var(--red) }
+  :focus-visible { outline: 3px solid #2f6478; outline-offset: 2px }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+  .grow { flex: 1 1 180px }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px }
+  .stats div { background: var(--paper); border-radius: 14px; padding: 12px 14px } .stats b { display: block; font-size: 26px; font-variant-numeric: tabular-nums }
+  .tag { font-size: 13px; font-weight: 800; border-radius: 8px; padding: 2px 8px; background: var(--paper2) } .tag.bug { background: #f6d3cc }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 }
+  .meta { font-size: 14px; color: var(--soft) }
+  .done { opacity: .6 }
+  .error { color: var(--red); font-weight: 700; margin-top: 8px }
+</style>
+</head>
+<body>
+<main>
+  <h1>Small Fry: player feedback</h1>
+  <form id="login" class="box">
+    <div class="row"><input id="key" class="grow" type="password" autocomplete="current-password" aria-label="Admin password" placeholder="Admin password"><button class="go">Open</button></div>
+    <p class="meta" style="margin-top:8px">On your own computer the password is in the file server/admin-key.txt.</p>
+    <p class="error" role="alert"></p>
+  </form>
+  <section id="panel" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="box row">
+      <select id="show" aria-label="Show"><option value="open">Not done yet</option><option value="done">Done</option><option value="all">Everything</option></select>
+      <select id="kind" aria-label="Kind"><option value="">Bugs and ideas</option><option value="bug">Bugs</option><option value="idea">Ideas</option></select>
+      <input id="find" class="grow" type="search" aria-label="Search" placeholder="Search words or a player name">
+      <button id="again">Refresh</button><button id="out">Lock</button>
+    </div>
+    <p class="error" role="alert" id="trouble"></p>
+    <div id="list"></div>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id), store = 'small-fry-admin'
+  let key = sessionStorage.getItem(store) || '', data = null, timer, asked = null
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e } // players' words only ever go in as text
+  async function call(change) {
+    const r = await fetch('admin/api', { method: change ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + key }, body: change ? JSON.stringify(change) : undefined })
+    const d = await r.json().catch(() => ({ error: 'The game server did not answer. Is it running?' }))
+    if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong'), { status: r.status })
+    return d
+  }
+  async function load(change) {
+    try { data = await call(change); sessionStorage.setItem(store, key); $('login').hidden = true; $('panel').hidden = false; $('trouble').textContent = ''; draw() }
+    catch (e) {
+      const why = e.status ? e.message : 'The game server did not answer. Is it running?'
+      if (e.status === 401 || e.status === 403 || e.status === 429 || e.status === 503 || !data) lock(why); else $('trouble').textContent = why
+    }
+    clearTimeout(timer); if (!$('panel').hidden) timer = setTimeout(() => load(), 20000)
+  }
+  function lock(why) { key = ''; data = null; sessionStorage.removeItem(store); clearTimeout(timer); $('panel').hidden = true; $('list').replaceChildren(); $('login').hidden = false; $('login').querySelector('.error').textContent = why || '' }
+  function draw() {
+    const all = data.reports, open = all.filter((r) => !r.done), q = $('find').value.trim().toLowerCase(), show = $('show').value, kind = $('kind').value
+    $('stats').replaceChildren(...[['Bugs to fix', open.filter((r) => r.kind === 'bug').length], ['Ideas to read', open.filter((r) => r.kind === 'idea').length], ['Playing now', data.online], ['Players ever scored', data.players]].map(([n, v]) => { const d = el('div', '', n); d.prepend(el('b', '', v)); return d }))
+    const list = all.filter((r) => (show === 'all' || (show === 'done') === !!r.done) && (!kind || r.kind === kind) && (!q || `${r.text} ${r.from}`.toLowerCase().includes(q)))
+    $('list').replaceChildren(...list.map((r) => {
+      const box = el('article', 'box' + (r.done ? ' done' : '')), head = el('div', 'row'), acts = el('div', 'row')
+      head.append(el('span', 'tag ' + r.kind, r.kind === 'bug' ? 'Bug' : 'Idea'), el('b', '', r.from), el('span', 'meta', new Date(r.at).toLocaleString()))
+      const tick = el('button', 'go', r.done ? 'Not done after all' : 'Mark as done'), bin = el('button', 'danger', asked === r.id ? 'Really delete it?' : 'Delete')
+      tick.onclick = () => load({ id: r.id, do: r.done ? 'open' : 'done' })
+      bin.onclick = () => { if (asked !== r.id) { asked = r.id; draw() } else { asked = null; load({ id: r.id, do: 'delete' }) } }
+      acts.append(tick, bin)
+      box.append(head, el('p', 'text', r.text), el('p', 'meta', r.about || ''), acts)
+      return box
+    }))
+    if (!list.length) $('list').append(el('p', 'box', all.length ? 'Nothing matches.' : 'No messages yet. They arrive when a player uses Report a bug or an idea on this server.'))
+  }
+  $('login').onsubmit = (e) => { e.preventDefault(); key = $('key').value.trim(); $('key').value = ''; if (key) load() }
+  $('show').onchange = $('kind').onchange = $('find').oninput = () => { asked = null; if (data) draw() }
+  $('again').onclick = () => load()
+  $('out').onclick = () => lock()
+  if (key) load()
+</script>
+</body>
+</html>

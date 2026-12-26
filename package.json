@@ -1,0 +1,21 @@
+{
+  "name": "small-fry",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5183 --strictPort",
+    "licenses": "node scripts/licenses.mjs",
+    "build": "node scripts/licenses.mjs && vite build",
+    "preview": "vite preview",
+    "start": "node server/node.js",
+    "server": "node server/node.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/grandstander": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

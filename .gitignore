@@ -1,0 +1,15 @@
+node_modules
+dist
+# players' data and the admin password
+server/data.json
+server/admin-key.txt
+# Blender working files: the scripts in art/ make them again
+art/out/
+art/__pycache__/
+# local settings and logs
+.env
+.dev.vars
+.wrangler/
+*.log
+# notes for the makers, not the game
+FINDINGS.md
