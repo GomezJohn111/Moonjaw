@@ -5,12 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#f4cfae" />
   <title>Small Fry</title>
-  <meta name="claude:search" content="A cosy 3D multiplayer fishing game on a small round planet, with storybook 3D characters and scenery in warm film-like light. Walk, swim, dive or row between a harbour, maple lake, snowy mountain, coral beach, willow marsh and volcano island. Catch 45 kinds of fish, some only at dawn or in storms, enter fishing contests, dive for treasure, help the neighbours each day, build up the town together, trade for gear, change clothes and chat. Also: browser game, angling game, small planet game.">
+  <meta name="claude:search" content="A cosy 3D multiplayer fishing game on a small round planet, with storybook 3D characters and scenery in warm film-like light. Walk, swim, dive or row between a harbour, maple lake, snowy mountain, coral beach, willow marsh and volcano island. Catch 67 kinds of fish, some only at dawn, in storms or in lava, climb the lighthouse, enter fishing contests, dive for treasure, help the neighbours each day, build up the town together, trade for gear, change clothes and chat. Also: browser game, angling game, small planet game.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23295f94'/%3E%3Cpath d='M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z' fill='%23ffd166'/%3E%3C/svg%3E" />
+  <style>
+    #boot { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; background: #f4cfae; transition: opacity .6s } #boot.out { opacity: 0; pointer-events: none }
+    #boot svg { width: min(190px, 44vw); height: auto; filter: drop-shadow(0 10px 14px #3a2c4a40) } #boot .meter { width: min(260px, 62vw); height: 14px; border-radius: 9px; background: #fdf6e6; padding: 3px; margin: 0; overflow: hidden } #boot i { display: block; height: 100%; width: 2%; border-radius: 6px; background: #cf4a38; transition: width .25s }
+  </style>
 </head>
 <body>
   <canvas id="c" tabindex="-1" aria-label="Small Fry game view"></canvas>
   <div id="ui"></div>
+  <div id="boot"><svg viewBox="0 0 32 32" role="img" aria-label="Small Fry"><circle cx="16" cy="16" r="15" fill="#295f94"/><path d="M3.5 21q6-4 12.500 0t12.700-.6A15 15 0 0 1 3.500 21z" fill="#3f86b4"/><path d="M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z" fill="#ffd166"/><circle cx="11" cy="15.200" r="1.100" fill="#2a3048"/></svg><div class="meter" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

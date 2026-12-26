@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { Builder, R, T, V, angle, clamp, lerp, offset, smooth } from './geo.js'
 import { P, at, flat, save, scene, step } from './core.js'
-import { BOATS, PAINTS } from './data.js'
+import { BOATS, PAINTS, RIGS } from './data.js'
 import { one, paint, parts } from './assets.js'
 import { U, plain } from './render.js'
 import { blocked, ground, height, platformAt, region } from './world.js'
@@ -37,7 +37,7 @@ function row(b, dt) {
   b.oars.forEach((m, i) => { const q = oar(b, i), s = i ? 1 : -1; outward(i, q, oy); oz.set(0, 0, 1).addScaledVector(oy, -oy.z).normalize(); ox.crossVectors(oy, oz); m.quaternion.setFromRotationMatrix(m4.makeBasis(ox, oy, oz)); m.rotateY(q.roll * s); m.position.set(s * PIN[0], PIN[1], PIN[2])
     if (busy && near && q.dip > 0.5 && b.dipped[i] < 0.5) { const t = m.localToWorld(V(0, AWAY, 0)).normalize(); splash(t, 4, 0.45); if (i === (b.pull[0] > b.pull[1] ? 0 : 1) || !i) sfx.row() } if (near && b.dipped[i] > 0.5 && q.dip < 0.5) ring(m.localToWorld(V(0, AWAY, 0)).normalize(), 0.3); b.dipped[i] = q.dip }); void was; void now
 }
-function coast(c) { // the nearest place on this shore with open water in front of it
+export function coast(c) { // the nearest place on this shore with open water in front of it
   let best = null; const o = V(); for (let i = 0; i < 32; i++) { const a = i / 32 * 6.283, p = (m) => offset(c, Math.cos(a) * m, Math.sin(a) * m); for (let m = 14; m < 75; m += 1) if (height(p(m)) < -1) { if (height(p(m + 8)) < -1.2 && height(p(m + 18)) < -1.5 && (!best || m < best.m)) best = { m, d: p(m), o: p(m + 6) }; break } } void o; return best
 }
 export function buildBoats() {
@@ -47,7 +47,7 @@ export function buildBoats() {
   BOATS.forEach((b, i) => {
     const g = new THREE.Group(), m = one('boat', { 4: b.col }), oars = [one('oar'), one('oar')], q = parts.boat.box, w = q.max.x - q.min.x, l = q.max.z - q.min.z, k = LONG / Math.max(w, l); m.scale.setScalar(k); if (w > l) m.rotation.y = -Math.PI / 2; m.position.y = 0.17; m.geometry.setIndex(hull.index); g.add(m, ...oars, new THREE.Mesh(floorG, plain)); scene.add(g)
     let dir, face; const c = region[b.region].dir; if (b.coast) { const s = coast(c); dir = s.d; face = flat(s.o.clone().sub(s.d), s.d) } else { dir = offset(c, ...b.at); face = flat(offset(dir, Math.sin(b.yaw), Math.cos(b.yaw)).sub(dir), dir) }
-    boats.push({ i, g, hull: m, own: b.col, col: b.col, fast: b.fast || 1, off: !!b.town, home: [dir, face], dir: dir.clone(), face: face.clone(), to: null, v: 0, turn: 0, seats: [0, 0], wake: 0, bob: i * 1.7, oars, beat: 0, work: 0, pull: [0, 0], dipped: [0, 0], thrust: 0, steer: 0 })
+    boats.push({ i, g, hull: m, own: b.col, col: b.col, rig0: b.rig || 0, rig: 0, k, wide: w > l, fast: b.fast || 1, off: !!b.town, home: [dir, face], dir: dir.clone(), face: face.clone(), to: null, v: 0, turn: 0, seats: [0, 0], wake: 0, bob: i * 1.7, oars, beat: 0, work: 0, pull: [0, 0], dipped: [0, 0], thrust: 0, steer: 0 })
   })
 }
 export function setBoat(i, [d, f, s], jump) { const b = boats[i]; b.seats = s; const dir = d ? V(...d) : b.home[0].clone(), face = f ? V(...f) : b.home[1].clone(); if (P.boat === b && P.seat === 0 && s[0] === net.id) return; b.to = { dir, face }; if (jump || angle(dir, b.dir) * R > 12) { b.dir.copy(dir); b.face.copy(face) } }
@@ -69,11 +69,13 @@ export function landing(b) { // the closest spot beside the boat where you can s
 const seat = V(), tilt = new THREE.Quaternion(), ax = V()
 export function seatOf(b, s) { const f = b.face, d = step(b.dir, f, s ? 0.85 : -0.45); return { dir: d, face: f, h: 0.32 + Math.sin(b.bob) * (0.03 + U.uWx.value.w * 0.07) } }
 function dye(b) { // whoever steers brings their own colour
-  const id = b.seats[0], look = id && (id === net.id ? save.look : crowd.get(id)?.look); if (!look) return; const col = PAINTS[look.boat || 0]?.col ?? b.own; if (col === b.col) return; b.col = col; const g = b.hull.geometry.attributes; paint(g.aTint.array, g.aFx.array, 0, parts.boat.cls, { 4: col }); g.aTint.needsUpdate = true
+  const id = b.seats[0], look = id && (id === net.id ? save.look : crowd.get(id)?.look), want = (look && look.rig) || b.rig0
+  if (want !== b.rig) { b.rig = want; if (b.fit) { b.g.remove(b.fit); b.fit.geometry.dispose(); b.fit = null } const n = RIGS[want]?.model; if (n) { b.fit = one(n); b.fit.scale.setScalar(b.k); if (b.wide) b.fit.rotation.y = -Math.PI / 2; b.fit.position.y = 0.17; b.g.add(b.fit) } }
+  if (!look) return; const col = PAINTS[look.boat || 0]?.col ?? b.own; if (col === b.col) return; b.col = col; const g = b.hull.geometry.attributes; paint(g.aTint.array, g.aFx.array, 0, parts.boat.cls, { 4: col }); g.aTint.needsUpdate = true
 }
 export function updateBoats(dt, t) {
   for (const b of boats) {
-    b.bob += dt * 1.6
+    b.bob += dt * 1.6; if (b.shove) { const l = b.shove.length(), d = step(b.dir, b.shove.clone().divideScalar(l), l * dt); if (height(d) < -0.5) b.dir.copy(d); b.shove.multiplyScalar(Math.exp(-3 * dt)); if (l < 0.2) b.shove = null } // knocked aside
     if (b.to) { const k = 1 - Math.exp(-7 * dt), d = angle(b.dir, b.to.dir) * R; if (!b.seats[0]) b.v = 0; else b.v = lerp(b.v, d * 7, 0.2); b.dir.lerp(b.to.dir, k).normalize(); b.face.lerp(b.to.face, k); flat(b.face, b.dir) }
     b.g.visible = !b.off && angle(b.dir, P.dir) * R < 95; if (!b.g.visible) continue; dye(b)
     const sea = U.uWx.value.w; stand(b.g, b.dir, R + Math.sin(b.bob) * (0.03 + sea * 0.07) + 0.12, b.face); b.g.quaternion.multiply(tilt.setFromAxisAngle(ax.set(0, 0, 1), Math.sin(b.bob * 0.7 + b.i) * (0.03 + sea * 0.06) + b.turn * 0.09)).multiply(tilt.setFromAxisAngle(ax.set(1, 0, 0), -clamp(b.v, -4, 9) * 0.012 + Math.sin(b.bob * 0.9) * (0.012 + sea * 0.035) - (b.work * Math.sin(b.beat) * Math.min(1, Math.abs(b.v)) * 0.018)))

@@ -1,0 +1,38 @@
+// Dev Mode: the owner's own controls. Nothing here gives anybody any power by itself: the shared world checks the password and every single order.
+import { G, P } from './core.js'
+import { EVENTS, FORMS, POWERS, REGIONS } from './data.js'
+import { crowd } from './crowd.js'
+import { net } from './net.js'
+import { esc, ui } from './ui.js'
+
+export const dev = { on: false, tab: 'me', who: 'others', grav: 1, wx: '' }
+const order = (o) => net.send({ t: 'dev', ...o })
+const b = (k, v, t, on) => `<button data-k="${k}" data-v="${v}" class="${on ? 'on' : ''}">${t}</button>`, row = (t, s, l) => `<div class="gear"><div><b>${t}</b>${s ? `<small>${s}</small>` : ''}</div><div class="choice" role="group" aria-label="${t}">${l}</div></div>`
+export function signIn(back) {
+  if (dev.on) return panel(); const e = ui.open(`<header><h2>Dev Mode</h2><div><button class="btn plain" data-back>Back</button><button class="btn plain" data-close>Close</button></div></header><p>Only for the owner of this server. It opens with the same password as the owner's page. Everyone here will see that you have arrived.</p><form id="rep"><input type="password" autocomplete="current-password" aria-label="Owner password" placeholder="Owner password"><p class="hint" id="devno"></p><button class="btn">Open Dev Mode</button></form>`)
+  ui.on(e, '[data-back]', back); const i = e.querySelector('input'); i.focus(); i.onkeydown = (v) => v.stopPropagation(); e.querySelector('form').onsubmit = (v) => { v.preventDefault(); if (!i.value) return; if (!net.online) { e.querySelector('#devno').textContent = 'You are playing alone. Dev Mode works on the shared server only'; return } order({ key: i.value }); i.value = '' }
+}
+export const refused = (x) => { const e = document.getElementById('devno'); if (e) e.textContent = x; else ui.toast(x) }
+export function panel(act = dev.act) { // act(what, value): things that happen on your own screen
+  dev.act = act; const T = dev.tab, all = [...crowd.values()], target = dev.who === 'me' ? net.id : dev.who, names = [['me', 'Just me'], ['others', 'Everyone else'], ['all', 'Everyone'], ...all.map((q) => [q.id, esc(q.name)])]; let h = ''
+  if (T === 'me') h = row('Fly', 'Space goes up, Q goes down, Shift is faster', b('fly', 1, 'On', P.fly) + b('fly', 0, 'Off', !P.fly)) + row('Your shape', 'Everybody sees it', Object.entries(FORMS).map(([k, n]) => b('form', k, n, (dev.form || '') === k)).join(''))
+    + row('Speed', 'For ten minutes', [[0, 'Normal'], [20, 'Fast'], [40, 'Very fast']].map(([v, n]) => b('speed', v, n)).join('')) + row('Power', 'Throw it with R', Object.entries(POWERS).map(([k, p]) => b('mypower', k, p.name, G.power1?.id === k)).join('') + b('mypower', '', 'None', !G.power1))
+    + row('Go to a place', '', REGIONS.map((r) => b('place', r.id, r.name)).join('') + b('map', '', 'Pick on the map')) + row('Go to a player', '', all.map((q) => b('goto', q.id, esc(q.name))).join('') || '<small>Nobody else is here</small>') + row('Coins', 'For testing the shops', [100, 1000, 10000].map((v) => b('mycoins', v, `+${v}`)).join('')) + '<p class="hint">Nothing can hurt you while Dev Mode is on.</p>'
+  if (T === 'players') h = row('Who', 'Everything below happens to them', names.map(([k, n]) => b('who', k, n, String(dev.who) === String(k))).join(''))
+    + row('Boost for 5 minutes', '', [['speed', 'Speed'], ['luck', 'Luck'], ['power', 'Strength'], ['breath', 'Stamina']].map(([k, n]) => b('boost', k, n)).join('')) + row('Give a power for 5 minutes', 'They throw it with R', Object.entries(POWERS).map(([k, p]) => b('power', k, p.name)).join('') + b('power', 'random', 'A random one each') + b('power', '', 'Take it away'))
+    + row('Shape', '', Object.entries(FORMS).map(([k, n]) => b('shape', k, n)).join('')) + row('Move', '', b('pull', '', 'Bring to me') + b('throw', 14, 'Toss up') + b('throw', 45, 'Launch')) + row('Give', '', b('heal', '', 'Full health') + b('coins', 100, '100 coins') + b('coins', 1000, '1000 coins')) + (+dev.who ? row('Remove', 'They can come back later', b('kick', '', 'Send off the server')) : '')
+  if (T === 'world') h = row('Gravity', 'For everybody', [[1, 'Normal'], [0.3, 'Like the moon'], [0, 'None: everyone floats'], [1.8, 'Heavy']].map(([v, n]) => b('grav', v, n, dev.grav === v)).join('')) + row('Weather', 'Everywhere at once', [['', 'As it comes'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['storm', 'Storm'], ['fog', 'Fog'], ['snow', 'Snow'], ['blizzard', 'Blizzard']].map(([v, n]) => b('wx', v, n, dev.wx === v)).join('')) + row('Time', 'A whole day lasts ten minutes', [[75, 'A little later'], [300, 'Half a day later']].map(([v, n]) => b('time', v, n)).join('')) + '<h3>Say something to everybody</h3><form id="rep"><input maxlength="140" aria-label="Announcement" placeholder="It appears as a big banner"><button class="btn small">Announce</button></form>'
+  if (T === 'events') h = '<p>One at a time. A new one replaces the old one. The monster and the frenzy come to the island you are on.</p>' + Object.entries(EVENTS).map(([k, E]) => `<div class="gear"><div><b>${E.name}</b><small>${E.soon}. ${E.len} seconds</small></div><button class="btn small" data-k="event" data-v="${k}">Start</button></div>`).join('') + '<div class="gear"><div><b>Stop what is happening</b></div><button class="btn plain small" data-k="event" data-v="stop">Stop</button></div>'
+  const e = ui.open(`<header><h2>Dev Mode</h2><div><button class="btn plain" data-k="off" data-v="">Turn it off</button><button class="btn plain" data-close>Close</button></div></header><nav>${[['me', 'Me'], ['players', 'Players'], ['world', 'World'], ['events', 'Disasters and events']].map(([k, n]) => `<button data-k="tab" data-v="${k}" class="${T === k ? 'on' : ''}">${n}</button>`).join('')}</nav>${h}`); e.dataset.kind = 'dev'
+  const say = e.querySelector('form'); if (say) { const i = say.querySelector('input'); i.onkeydown = (v) => v.stopPropagation(); say.onsubmit = (v) => { v.preventDefault(); if (i.value.trim()) order({ do: 'say', x: i.value }); i.value = '' } }
+  ui.on(e, '[data-k]', ({ k, v }) => {
+    const again = () => { ui.keep = true; setTimeout(() => { if (ui.panel && dev.on) panel() }, 130) }
+    if (k === 'tab') { dev.tab = v; return panel() } if (k === 'off') { order({ do: 'off' }); return ui.close() } if (k === 'who') { dev.who = +v || v; ui.keep = true; return panel() }
+    if (['fly', 'place', 'goto', 'map'].includes(k)) { act(k, v); return k === 'fly' ? again() : 0 }
+    if (k === 'form') { dev.form = v; order({ do: 'form', x: v, to: net.id }); return again() } if (k === 'speed') order({ do: 'boost', k: 'speed', x: +v, s: +v ? 600 : 5, to: net.id }); if (k === 'mypower') { order({ do: 'power', x: v, to: net.id, s: 3600 }); return again() } if (k === 'mycoins') order({ do: 'coins', x: +v, to: net.id })
+    if (k === 'boost') order({ do: 'boost', k: v, x: 12, to: target }); if (k === 'power') order({ do: 'power', x: v, to: target }); if (k === 'shape') order({ do: 'form', x: v, to: target }); if (k === 'pull') order({ do: 'pull', to: target }); if (k === 'throw') order({ do: 'throw', x: +v, to: target }); if (k === 'heal') order({ do: 'heal', to: target }); if (k === 'coins') order({ do: 'coins', x: +v, to: target }); if (k === 'kick') { order({ do: 'kick', to: target }); dev.who = 'others'; return again() }
+    if (k === 'grav') { dev.grav = +v; order({ do: 'world', grav: +v }); return again() } if (k === 'wx') { dev.wx = v; order({ do: 'world', wx: v }); return again() } if (k === 'time') order({ do: 'time', x: +v }); if (k === 'event') { act('event', v); return ui.close() }
+    ui.toast('Done', 900)
+  })
+}
+export { order }

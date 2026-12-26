@@ -18,6 +18,8 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 0, 1) }, // the way the sun is moving: tells dawn from dusk
   uWx: { value: new THREE.Vector4(0, 0, 0, 0) }, // weather where you are: cloud cover, rain, fog, wind
   uFlash: { value: 0 }, // lightning
+  uHaze: { value: 1 }, // less than 1 through the telescope
+  uDread: { value: 0 }, // 1 over the Long Drop: the day goes out of everything
   uUnder: { value: 0 }, // 1 while the camera is below the sea
   uRip: { value: v4(14).map((v) => v.set(0, 0, 0, -99)) }, // spreading rings on the water, w = when each began
   uRipA: { value: new Float32Array(14) }, // how strong each ring is
@@ -31,8 +33,8 @@ float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
 `
 // how high the sun stands over a spot, as weights for day and for the golden hour
 const TIME = /* glsl */ `
-uniform vec3 uSunV; uniform vec4 uWx; uniform float uUnder, uFlash;
-float dayAt(float e){ return smoothstep(-.2,.22,e); }
+uniform vec3 uSunV; uniform vec4 uWx; uniform float uUnder, uFlash, uHaze, uDread;
+float dayAt(float e){ return smoothstep(-.2,.22,e)*(1.-.86*uDread); }
 float duskAt(float e){ return smoothstep(.50,.04,abs(e-.05)); }
 float riseAt(vec3 up){ return smoothstep(-.22,.22,dot(up,uSunV)); } // 1 at dawn, 0 at dusk
 vec3 skyCol(vec3 v){
@@ -42,7 +44,7 @@ vec3 skyCol(vec3 v){
   a = mix(vec3(.050,.085,.165), a, day); b = mix(vec3(.024,.044,.105), b, day); c = mix(vec3(.009,.016,.050), c, day);
   vec3 k = mix(mix(a,b,smoothstep(-.02,mix(.17,.26,dusk),y)), c, smoothstep(.12,mix(.62,.8,dusk),y));
   vec3 grey = mix(vec3(.026,.032,.052), mix(mix(vec3(.60,.64,.66),vec3(.30,.35,.41),smoothstep(.0,.7,y)), mix(vec3(.46,.33,.32),vec3(.20,.20,.27),smoothstep(.0,.6,y)), dusk), day)*(1.-.42*uWx.y-.36*uWx.y*uWx.w);
-  k = mix(k, grey, uWx.x*.92) + vec3(.50,.55,.75)*uFlash;
+  k = mix(k, grey, uWx.x*.92)*mix(vec3(1.),vec3(.62,1.02,.98),uDread) + vec3(.50,.55,.75)*uFlash;
   return k + mix(vec3(1.,.62,.32), mix(vec3(1.,.36,.10),vec3(1.,.60,.38),rise), dusk)*(pow(sd,14.)*.32+pow(sd,4.)*.22*dusk)*day*(1.-uWx.x);
 }
 // what the sea looks like when you peer into it, or stand in it
@@ -56,17 +58,60 @@ attribute vec3 aTint; attribute vec2 aFx;   // aFx: glow, sway
 attribute float aPart; uniform vec4 uDress[8]; uniform vec3 uRef[8]; varying vec4 vDress; varying vec3 vRef;
 #endif
 #ifdef SWIM
-uniform float uBeat;
+uniform vec3 uBeat; // phase of the tail, how wide it swings, turning
+#endif
+#ifdef STROLL
+uniform vec3 uStroll; // phase of the step, how fast, top of the legs
+#endif
+#ifdef GAIT
+uniform vec4 uLimb, uHead, uWay, uGait, uNeck; // see the table in animals.js
+vec3 turn3(vec3 p, float a, float b){ float c = cos(a), s = sin(a); p = vec3(p.x, c*p.y-s*p.z, s*p.y+c*p.z); c = cos(b); s = sin(b); return vec3(c*p.x+s*p.z, p.y, c*p.z-s*p.x); }
+#endif
+#ifdef BEND
+uniform vec4 uBend, uJaw; uniform float uHinge; // uBend: 0 swims / 1 stands, side to side, phase, curl. uJaw: hinge y, hinge z, open, length
+#endif
+#ifdef FLEX
+uniform vec4 uFlex; // how bowed, to the side, how long
+#endif
+#ifdef TALK
+attribute float aMouth; uniform vec2 uTalk;
 #endif
 uniform float uTime; uniform vec4 uPlayer, uWx;
 varying vec3 vW, vWN, vTint; varying vec2 vUv; varying float vZ, vGlow, vU;
 void main(){
   vec3 objectNormal = normal; vec3 transformed = position; vU = 1.;
+  #ifdef TALK
+    if(aMouth>0.){ transformed.y = aMouth+(transformed.y-aMouth)*uTalk.y; transformed.x *= uTalk.x; } // lips: aMouth is how high the upper one is
+  #endif
+  #ifdef STROLL
+    if(transformed.y<uStroll.z){ float q = 1.-transformed.y/uStroll.z, a = uStroll.x+(transformed.x>0.?0.:3.1416); transformed.z += sin(a)*q*.17*uStroll.y; transformed.y += max(0.,cos(a))*q*.09*uStroll.y; }
+  #endif
+  #ifdef GAIT
+    { vec3 q = transformed; float ph = uGait.x, go = uGait.y, s = q.x>0.?1.:-1., leg = clamp((uLimb.x-q.y)/uLimb.x,0.,1.)*step(uLimb.y,abs(q.x))*step(uWay.y,q.z);
+      float a = ph+(uWay.x<.5 ? (s*q.z>0.?0.:3.1416) : uWay.x<1.5 ? (s>0.?0.:3.1416) : q.z*20.+(s>0.?0.:2.4));
+      if(uWay.x>1.5) transformed.x += sin(a)*leg*uLimb.z*go; else transformed.z += sin(a)*leg*uLimb.z*go;
+      transformed.y += max(0.,cos(a))*leg*uLimb.w*go; transformed.z += sign(q.z)*leg*uGait.z*uLimb.z*1.5; transformed.z *= 1.+uGait.z*.10;
+      float t = max(0.,uWay.y-q.z); transformed.x += sin(uGait.w-t*4.5)*t*uWay.z; transformed.y += sin(uGait.w*.5)*t*uWay.z*.25;
+      transformed.x += sin(ph-q.z*6.)*uWay.w*go;
+      if(uNeck.w>0.){ float f = smoothstep(.135,.18,abs(q.x))*step(.09,q.y)*step(q.y,.42); transformed.x += s*(.42-q.y)*f*uNeck.w; transformed.y += (.42-q.y)*f*uNeck.w*.45; }
+      float m = smoothstep(-.05,.05,dot(q.yz-uHead.xy,uHead.zw))*step(uWay.y,q.z); vec3 o = vec3(0.,uHead.xy); if(m>0.){ transformed = mix(transformed, o+turn3(transformed-o,uNeck.x,uNeck.y), m); objectNormal = normalize(mix(objectNormal, turn3(objectNormal,uNeck.x,uNeck.y), m)); }
+      transformed.z -= max(0.,q.y-.40)*m*uNeck.z; }
+  #endif
+  #ifdef FLEX
+    if(transformed.y>0.){ float H = uFlex.z, f = min(transformed.y/H,1.), c = max(uFlex.x,.001), a = c*f, z = transformed.z; transformed.y = H*sin(a)/c-z*sin(a); transformed.z = H*(1.-cos(a))/c+z*cos(a); transformed.x += uFlex.y*f*f*H; } // a rod under load
+  #endif
+  #ifdef BEND
+    if(uHinge!=0.){ float c = cos(uHinge), s = sin(uHinge); vec2 q = transformed.yz-uJaw.xy, m = objectNormal.yz; transformed.yz = uJaw.xy+vec2(c*q.x-s*q.y, s*q.x+c*q.y); objectNormal.yz = vec2(c*m.x-s*m.y, s*m.x+c*m.y); } // a lower jaw on its own hinge
+    { float d = uHinge!=0. ? 0. : max(0.,transformed.z-uJaw.y); if(d>0. && transformed.y>uJaw.x-uJaw.w){ float k = clamp((transformed.y-uJaw.x)/.05,-1.,1.); transformed.y += (k>0. ? k*.55 : k)*d*uJaw.z; transformed.z -= d*uJaw.z*.18; }
+      if(uBend.x<.5){ float f = clamp((.7-transformed.z)/2.8,0.,1.); transformed.x += sin(uBend.z-f*3.)*(f*f+.06)*uBend.y; objectNormal.z += cos(uBend.z-f*3.)*f*uBend.y*1.4*sign(objectNormal.x+1e-4); objectNormal = normalize(objectNormal); }
+      else { float H = 3.3, y0 = -.5, h = transformed.y-y0, f = clamp(h/H,0.,1.), c = abs(uBend.w)<.02 ? .02 : uBend.w, a = c*f, z = transformed.z, up = max(0.,h-H); transformed.x += sin(uBend.z-f*3.2)*f*uBend.y;
+        if(h>0.){ transformed.y = y0+H*sin(a)/c-z*sin(a)+up*cos(a); transformed.z = H*(1.-cos(a))/c+z*cos(a)+up*sin(a); vec3 n0 = objectNormal; objectNormal.y = n0.y*cos(a)-n0.z*sin(a); objectNormal.z = n0.y*sin(a)+n0.z*cos(a); } } }
+  #endif
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <skinning_vertex>
   #ifdef SWIM
-    { float f = aFx.y, a = uTime*uBeat-f*4.4; transformed.x += sin(a)*f*f*.17; objectNormal.z += cos(a)*f*.7*sign(objectNormal.x+1e-4); objectNormal = normalize(objectNormal); } // the bend runs from head to tail
+    { float f = aFx.y, a = uBeat.x-f*4.4; transformed.x += (sin(a)*.17*uBeat.y+uBeat.z*.3)*f*f; objectNormal.z += cos(a)*f*.7*uBeat.y*sign(objectNormal.x+1e-4); objectNormal = normalize(objectNormal); } // the bend runs from head to tail
   #endif
   vec4 p = vec4(transformed,1.); vec3 n = objectNormal; vTint = aTint;
   #ifdef DRESS
@@ -149,7 +194,7 @@ vec3 air(vec3 c){
     float path = dw/max(-dot(v,up),.30); c *= exp(-(path+dw)*vec3(.20,.040,.034)); c = mix(c, deepCol(vec3(0.),up)*vec3(.55,.80,.90), 1.-exp(-path*.150));
   }
   float fog = uWx.z, mist = riseAt(uUp)*duskAt(dot(uUp,uSun))*.5; // mornings are a little misty
-  return mix(c, skyCol(normalize(v-uUp*min(dot(v,uUp)-.04,0.))), mix(.78,.97,fog)*(1.-exp(-max(vZ-mix(12.,2.,fog),0.)*(.0125+.075*fog+.012*mist+.010*uWx.y))));
+  return mix(c, skyCol(normalize(v-uUp*min(dot(v,uUp)-.04,0.))), mix(.78,.97,fog)*(1.-exp(-max(vZ-mix(12.,2.,fog),0.)*(.0125+.075*fog+.012*mist+.010*uWx.y)*uHaze)));
 }
 vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
 `
@@ -249,7 +294,7 @@ void main(){
   if(uUnder>.5){ oColor = vec4(deepCol(v,uUp),1.); return; }
   float hb = dot(cameraPosition,v), hc = dot(cameraPosition,cameraPosition)-14395., hd = hb*hb-hc; // looking down past the edge of the sea floor you see deep water, never sky
   if(hb<0. && hd>0.){ float L = -hb-sqrt(hd); vec3 p = cameraPosition+v*L, up = normalize(p); float fog = uWx.z, mist = riseAt(uUp)*duskAt(dot(uUp,uSun))*.5; vec3 w = deepCol(vec3(0.),up)*vec3(.55,.80,.90);
-    oColor = vec4(mix(w, skyCol(normalize(v-uUp*min(dot(v,uUp)-.04,0.))), mix(.78,.97,fog)*(1.-exp(-max(L-mix(12.,2.,fog),0.)*(.0125+.075*fog+.012*mist+.010*uWx.y)))),1.); return; }
+    oColor = vec4(mix(w, skyCol(normalize(v-uUp*min(dot(v,uUp)-.04,0.))), mix(.78,.97,fog)*(1.-exp(-max(L-mix(12.,2.,fog),0.)*(.0125+.075*fog+.012*mist+.010*uWx.y)*uHaze))),1.); return; }
   vec3 c = skyCol(v); float clear = 1.-uWx.x;
   float sd = dot(v,uSun), md = dot(v,-uSun);
   if(day<1.){ vec3 g = v*46.; float st = hash(floor(g)+3.); c += vec3(1.,.93,.82)*step(.80,st)*smoothstep(mix(.10,.26,fract(st*37.)),.03,length(fract(g)-.5))*(.9+.5*sin(uTime*1.5+st*90.))*(1.-day)*clear*smoothstep(-.02,.16,y); }
@@ -272,7 +317,10 @@ export function mat(fragmentShader, extra = {}, opts = {}) {
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader, uniforms: { ...U, ...extra }, ...opts })
 }
 // models that carry a colour sheet and a bump + shine sheet
-export const model = (color, bumps, { soft = 0.08, double = false, spec = 1, dress = null, tree = false, swim = 0 } = {}) => mat(`${HEAD}${BUMP}
+export const model = (color, bumps, { soft = 0.08, double = false, spec = 1, dress = null, tree = false, swim = 0, talk = false, wet = null } = {}) => mat(`${HEAD}${BUMP}
+#ifdef WET
+uniform vec2 uWet;
+#endif
 #ifdef DRESS
 varying vec4 vDress; varying vec3 vRef;
 #endif
@@ -289,10 +337,35 @@ void main(){
     if(vDress.w>0.){ vec3 L = vec3(.3,.59,.11); a = lin(vDress.rgb)*mix(vec3(dot(a,L)/dot(vRef,L)), clamp(a/vRef,0.,2.2), vDress.w); }
   #endif
   vec3 t = texture(tNrm,vUv).rgb, N = normalize(vWN)*(gl_FrontFacing?1.:-1.); N = bump(N,t.xy,1.);
-  vec3 c = shade(a,N,clamp(t.b,.08,1.),${soft.toFixed(2)},${spec.toFixed(2)});
+  float ro = clamp(t.b,.08,1.);
+  #ifdef WET
+    if(uWet.x>.001){ float q = noise(vec3(vUv*13.,2.))*.6+noise(vec3(vUv*37.,7.))*.4, k = smoothstep(q-.12,q+.22,uWet.x*1.25); a *= mix(vec3(1.),vec3(.34,.36,.42),k*.95); ro = mix(ro,.13,k*.88); } // it dries in patches
+  #endif
+  vec3 c = shade(a,N,ro,${soft.toFixed(2)},${spec.toFixed(2)});
+  #ifdef WET
+    c = mix(c, vec3(1.35,.42,.34), uWet.y*.62); // the flash of being hit
+  #endif
   if(vGlow>.5){ float n = 1.-dayAt(dot(normalize(vW),uSun)); c = mix(c, a*vec3(2.1,1.5,.85), .12+.88*n); }
   oColor = vec4(air(c),1.);
-}`, { tMap: { value: color }, tNrm: { value: bumps }, ...(dress && { uDress: { value: dress.map(() => new THREE.Vector4(0, 0, 0, 0)) }, uRef: { value: dress } }), ...(swim && { uBeat: { value: swim } }) }, { side: double ? THREE.DoubleSide : THREE.FrontSide, defines: { ...(dress && { DRESS: 1 }), ...(tree && { TREE: 1 }), ...(swim && { SWIM: 1 }) } })
+  #ifdef LURE
+    if(vGlow>.5) oColor.rgb += a*vec3(1.9,1.35,.6)*exp(-vZ*.045)*(.85+.15*sin(uTime*2.1)); // eyes that carry through dark water
+  #endif
+}`, { tMap: { value: color }, tNrm: { value: bumps }, ...(dress && { uDress: { value: dress.map(() => new THREE.Vector4(0, 0, 0, 0)) }, uRef: { value: dress } }), ...(swim && { uBeat: { value: new THREE.Vector3(0, 1, 0) } }), ...(talk && { uTalk: { value: new THREE.Vector2(1, 1) } }), ...(wet && { uWet: wet }) }, { side: double ? THREE.DoubleSide : THREE.FrontSide, defines: { ...(dress && { DRESS: 1 }), ...(tree && { TREE: 1 }), ...(swim && { SWIM: 1 }), ...(talk && { TALK: 1 }), ...(wet && { WET: 1 }) } })
+// the same material for one person only, so that it can get wet on its own
+export const own = (m, uniforms, defines) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: { ...m.uniforms, ...uniforms }, side: m.side, defines: { ...m.defines, ...defines } })
+// what a boat sees of the thing below: its shape, its eyes and its mouth, wavering on the surface of the water. x: how clear, y: mouth, z: size
+export const lurk = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTime: U.uTime, uFlash: U.uFlash, uIt: { value: new THREE.Vector4(0, 0.5, 1, 0) } },
+  vertexShader: `out vec2 q; void main(){ q = position.xz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `precision highp float; in vec2 q; out vec4 oColor; uniform float uTime, uFlash; uniform vec4 uIt;
+float eye(vec2 p, float r){ return exp(-dot(p,p)/(r*r)); }
+void main(){
+  vec2 p = q/uIt.z; p += vec2(sin(p.y*2.3+uTime*1.7)+.5*sin(p.y*5.1-uTime*2.9), sin(p.x*2.1-uTime*1.4)+.5*sin(p.x*4.7+uTime*2.3))*.13;
+  float a = atan(p.y,p.x), l = length(p), arms = 4.4+3.*pow(.5+.5*cos((a-.2)*8.+sin(l*.7+uTime*.8)*.7),2.2), body = 1.-smoothstep(arms*.55,arms,l); body = max(body, 1.-smoothstep(2.4,4.6,length((p-vec2(0.,-4.2))*vec2(1.,.85)))); body *= 1.-smoothstep(6.4,8.,l);
+  vec2 e = vec2(abs(p.x)-2.1,p.y-3.); float g = eye(e,1.5)*.30+eye(e,.72)*1.1, slit = eye(e*vec2(4.6,1.25),.62), m = length(p), w = 2.1*uIt.y;
+  vec3 c = vec3(1.5,.86,.12)*g*(1.-.86*slit) + vec3(1.,.55,.1)*(eye(vec2(abs(p.x)-3.6,p.y-1.3),.34)+eye(vec2(abs(p.x)-1.,p.y-3.95),.24))*.5 + vec3(.85,.10,.07)*exp(-pow((m-w)*1.5,2.))*.38*smoothstep(.5,1.1,uIt.y);
+  c = c*uIt.x + vec3(.10,.30,.32)*body*uFlash*.8*smoothstep(.05,.3,uIt.x); oColor = vec4(c, body*.62*min(1.,uIt.x*1.6)*(1.-uFlash*.5));
+}` })
+export const soaked = (m, wet) => own(m, { uWet: wet }, { WET: 1 })
 // small things built in code: float, marks, flames, droplets, flowers
 const PLAIN = `${HEAD}
 void main(){ vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); vec3 c = shade(a,N,.35,.25,1.); if(vGlow>.5) c = max(c,a*1.5); oColor = vec4(air(c),1.); }`
@@ -308,6 +381,12 @@ void main(){ vec3 V = normalize(cameraPosition-vW); float f = abs(dot(normalize(
 export const murk = mat(`${HEAD}
 uniform float uK;
 void main(){ vec2 q = (vUv*2.-1.)*vec2(1.,1.); float r = length(q), day = dayAt(dot(normalize(vW),uSun)); oColor = vec4(vec3(.002,.020,.032), smoothstep(1.,.15,r)*.62*mix(.35,1.,day)*(1.-uWx.x*.6)*uK); }`, { uK: { value: 1 } }, { transparent: true, depthWrite: false })
+// a footprint pressed into the ground. vTint.x: which kind of ground, vTint.y: how fresh it still is
+export const print = mat(`${HEAD}
+void main(){
+  vec2 q = (vUv-.5)*2.; float s = min(length((q-vec2(.0,-.30))/vec2(.60,.62)), length((q-vec2(.0,.66))/vec2(.47,.30))), in0 = smoothstep(1.02,.74,s), rim = smoothstep(1.42,1.05,s)*(1.-in0); int k = int(vTint.x*8.+.5);
+  vec3 c = k==0 ? vec3(.36,.47,.70) : k==1 ? vec3(.26,.175,.095) : k==2 ? vec3(.045,.032,.018) : vec3(.045,.040,.038), r = k==0 ? vec3(.98,1.,1.) : k==1 ? vec3(.88,.73,.52) : vec3(.20,.15,.09); float strong = k==0 ? .72 : k==1 ? .62 : k==2 ? .72 : .42;
+  vec3 N = normalize(vWN); float a = max(in0*strong, k==3 ? 0. : rim*.26)*vTint.y; if(a<.01) discard; oColor = vec4(air(shade(mix(r,c,in0/(in0+rim+1e-4)),N,k==2||k==3?.25:.9,.1,k==2?1.:.4)), a); }`, {}, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })
 // rain and snow: streaks and flakes in a box that travels with the camera
 export const falling = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...U, uShift: { value: new THREE.Vector3() }, uE: { value: new THREE.Vector3() }, uN: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uAmt: { value: 0 } },
   vertexShader: `attribute vec4 aSeed; uniform vec3 uShift, uE, uN, uUp; uniform vec4 uWx; uniform float uSnow, uAmt, uTime; varying vec2 vQ; varying float vA;
@@ -379,13 +458,13 @@ function details(r) {
 
 // Film pass: gentle highlight roll-off, cool shadows, warm highlights, a little vignette and grain.
 const POST = /* glsl */ `
-uniform sampler2D tColor; uniform float uUnder, uTime; varying vec2 vUv;
+uniform sampler2D tColor; uniform float uUnder, uTime, uDread; varying vec2 vUv;
 float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){
   vec2 u = vUv; if(uUnder>.5) u = .5+(u-.5)*.985+vec2(sin(u.y*17.+uTime*1.5),cos(u.x*14.+uTime*1.2))*.0021;
   vec3 c = max(texture2D(tColor,u).rgb,0.)*1.16; c = pow(c/(1.+max(vec3(0.),c-.62)*.62), vec3(1./2.2)); float l = dot(c,vec3(.3,.59,.11));
   c = mix(c, c*.72+vec3(.173,.290,.424)*.34, (1.-smoothstep(.0,.42,l))*.24); c = mix(c, c*vec3(1.,.957,.894), smoothstep(.5,.95,l)*.8); c = mix(vec3(l), c, 1.12);
-  vec2 q = vUv-.5; c *= 1.-dot(q,q)*.26; c += (h(gl_FragCoord.xy)-.5)*.014; gl_FragColor = vec4(c,1.);
+  vec2 q = vUv-.5; c *= 1.-dot(q,q)*(.26+.75*uDread); c = mix(c, vec3(dot(c,vec3(.33)))*vec3(.90,1.03,1.05), uDread*.30); c += (h(gl_FragCoord.xy)-.5)*.014; gl_FragColor = vec4(c,1.);
 }`
 
 export class Renderer {
@@ -414,7 +493,7 @@ export class Renderer {
         gl_Position=projectionMatrix*modelViewMatrix*p; }`,
       fragmentShader: `void main(){ gl_FragColor=vec4(1.); }`,
     })
-    this.post = new THREE.ShaderMaterial({ uniforms: { tColor: { value: this.rt.texture }, uUnder: U.uUnder, uTime: U.uTime }, vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`, fragmentShader: POST, depthTest: false, depthWrite: false })
+    this.post = new THREE.ShaderMaterial({ uniforms: { tColor: { value: this.rt.texture }, uUnder: U.uUnder, uTime: U.uTime, uDread: U.uDread }, vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`, fragmentShader: POST, depthTest: false, depthWrite: false })
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post)
     q.frustumCulled = false
     this.qs = new THREE.Scene().add(q)

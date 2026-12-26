@@ -4,14 +4,17 @@ import { P } from './core.js'
 import { crowd, muted } from './crowd.js'
 import { net } from './net.js'
 
-const peers = new Map(), FAR = 34; export const voice = { on: false, quiet: false, stream: null, peers }
+const peers = new Map(), FAR = 34; let ear = null, level = null, loud = 0; export const voice = { on: false, quiet: false, stream: null, peers }
 export async function voiceOn() { // returns a sentence to show if it could not start
   if (!net.online) return 'Voice needs other players, and you are playing alone right now'
   if (!navigator.mediaDevices?.getUserMedia) return 'Your browser only allows the microphone on a secure (https) address'
   try { voice.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) } catch (e) { return e.name === 'NotAllowedError' ? 'The microphone was not allowed' : 'No microphone was found' }
+  try { ear = new AudioContext(); const a = ear.createAnalyser(); a.fftSize = 512; ear.createMediaStreamSource(voice.stream).connect(a); level = { a, d: new Float32Array(512) } } catch { level = null }
   voice.on = true; voice.quiet = false; net.send({ t: 'voice', on: true })
 }
-export function voiceOff(say = true) { voice.on = false; voice.stream?.getTracks().forEach((t) => t.stop()); voice.stream = null; for (const id of [...peers.keys()]) drop(id); if (say) net.send({ t: 'voice', on: false }) }
+// is anything being said right now? Keeps saying yes for a moment, so the sign over your head does not flicker
+export function talking(dt) { loud -= dt; if (voice.on && !voice.quiet && level) { level.a.getFloatTimeDomainData(level.d); let s = 0; for (const v of level.d) s += v * v; if (Math.sqrt(s / 512) > 0.012) loud = 0.45 } return voice.on && !voice.quiet && loud > 0 }
+export function voiceOff(say = true) { voice.on = false; loud = 0; level = null; ear?.close().catch(() => {}); ear = null; voice.stream?.getTracks().forEach((t) => t.stop()); voice.stream = null; for (const id of [...peers.keys()]) drop(id); if (say) net.send({ t: 'voice', on: false }) }
 export function hush(q) { voice.quiet = q; voice.stream?.getAudioTracks().forEach((t) => (t.enabled = !q)) }
 function drop(id) { const p = peers.get(id); if (p) { peers.delete(id); p.c.close(); p.a.srcObject = null } }
 function link(id) {

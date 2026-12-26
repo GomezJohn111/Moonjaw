@@ -4,7 +4,7 @@ import { Renderer, U } from '/src/render.js'
 import { load, one, parts, outfit, cast } from '/src/assets.js'
 import { player, person, animate, idle } from '/src/actors.js'
 import { DEFAULT } from '/src/look.js'
-const rr = new Renderer(document.createElement('canvas')), q = new URLSearchParams(location.search), R = 90
+const rr = new Renderer(document.createElement('canvas')), q = new URLSearchParams(location.search), R = 120
 await load(() => {}, ['you']); U.uShadowOn.value = 0; U.uSun.value.set(.2, 1, .3).normalize(); U.uUp.value.set(0, 1, 0); U.uLight.value.set(.35, .8, .75).normalize()
 const shot = (obj, name, W, H, ext, cy) => { H = Math.round(H); const h = new THREE.Group(); h.add(obj); h.position.set(0, R, 0); const i = new Image; i.src = rr.picture(h, W, H, (c) => { c.zoom = Math.min(W, H) / ext; c.position.set(0, R + cy, 0) }); const d = document.createElement('div'); d.append(i, name); document.body.append(d) }
 window.sheet = (n, W = 170, yaw = .6, pitch = .25) => { document.body.innerHTML = ''; for (const k in parts) if (parts[k].sheet === n) { const o = one(k), s = new THREE.Vector3(), c = new THREE.Vector3(); parts[k].box.getSize(s); parts[k].box.getCenter(c); o.position.copy(c).negate(); const g = new THREE.Group(), g2 = new THREE.Group(); g2.add(o); g2.rotation.y = yaw; g.add(g2); g.rotation.x = pitch; shot(g, k, W, W, s.length() * .82, 0) } }

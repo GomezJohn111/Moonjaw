@@ -9,7 +9,7 @@
   :root { --ink: #2a3048; --paper: #fdf6e6; --paper2: #f1e5cb; --red: #b23b2a; --gold: #f6c453; --soft: #55536a }
   * { box-sizing: border-box; margin: 0 }
   body { font: 16px/1.45 system-ui, sans-serif; background: var(--paper2); color: var(--ink); padding: 24px 16px 48px }
-  main { max-width: 760px; margin: 0 auto }
+  main { max-width: 1080px; margin: 0 auto }
   h1 { font-size: 26px; margin-bottom: 16px }
   .box { background: var(--paper); border-radius: 14px; padding: 16px; margin-bottom: 12px }
   input, select, button { font: inherit; color: inherit; border-radius: 10px; min-height: 42px; padding: 8px 12px }
@@ -25,28 +25,50 @@
   .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 }
   .meta { font-size: 14px; color: var(--soft) }
   .done { opacity: .6 }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px } nav button { background: var(--paper) } nav button[aria-selected=true], .range button[aria-pressed=true] { background: var(--ink); color: var(--paper) }
+  h2 { font-size: 19px } .box h2 { margin-bottom: 2px }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-bottom: 12px } .charts .box { margin: 0; position: relative }
+  .stats small { display: block; font-size: 13px; color: var(--soft) }
+  svg { display: block; width: 100%; height: auto; overflow: visible } svg text { font: 12px system-ui, sans-serif; fill: var(--soft); font-variant-numeric: tabular-nums } svg .top { fill: var(--ink); font-weight: 700 } .grid { stroke: #e6d9bb; stroke-width: 1 } .mark { fill: #257de0 } .hit { fill: transparent; outline: none } g:hover > .mark, g:focus-within > .mark { fill: #1757ac }
+  #tip { position: fixed; z-index: 5; pointer-events: none; background: var(--ink); color: var(--paper); border-radius: 10px; padding: 7px 11px; font-size: 14px; line-height: 1.3; translate: -50% calc(-100% - 10px) } #tip b { display: block; font-size: 17px }
+  .scroll { overflow-x: auto } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums } th, td { text-align: left; padding: 8px 10px 8px 0; border-top: 1px solid #e6d9bb; white-space: nowrap } th { font-size: 14px; color: var(--soft); border: 0 } td.n, th.n { text-align: right } td button { min-height: 34px; padding: 4px 10px } td.w { white-space: normal; overflow-wrap: anywhere; min-width: 220px }
+  .use { margin-top: 14px } .use .row { justify-content: space-between } .use progress { width: 100%; height: 10px; appearance: none; border: 0; display: block; margin-top: 4px } .use progress::-webkit-progress-bar { background: #cce3fd; border-radius: 5px } .use progress::-webkit-progress-value { background: #257de0; border-radius: 5px } .use progress::-moz-progress-bar { background: #257de0; border-radius: 5px } .use.high progress::-webkit-progress-value { background: #c22f2f }
+  details { margin-bottom: 12px } summary { cursor: pointer; font-weight: 700; padding: 8px 0 }
   .error { color: var(--red); font-weight: 700; margin-top: 8px }
 </style>
 </head>
 <body>
 <main>
-  <h1>Small Fry: player feedback</h1>
+  <h1>Small Fry: owner's page</h1>
   <form id="login" class="box">
     <div class="row"><input id="key" class="grow" type="password" autocomplete="current-password" aria-label="Admin password" placeholder="Admin password"><button class="go">Open</button></div>
     <p class="meta" style="margin-top:8px">On your own computer the password is in the file server/admin-key.txt.</p>
     <p class="error" role="alert"></p>
   </form>
   <section id="panel" hidden>
-    <div class="stats" id="stats"></div>
-    <div class="box row">
-      <select id="show" aria-label="Show"><option value="open">Not done yet</option><option value="done">Done</option><option value="all">Everything</option></select>
-      <select id="kind" aria-label="Kind"><option value="">Bugs and ideas</option><option value="bug">Bugs</option><option value="idea">Ideas</option></select>
-      <input id="find" class="grow" type="search" aria-label="Search" placeholder="Search words or a player name">
-      <button id="again">Refresh</button><button id="out">Lock</button>
-    </div>
+    <nav role="tablist" aria-label="Pages"><button role="tab" data-tab="over">Overview</button><button role="tab" data-tab="reports">Bugs and ideas</button><button role="tab" data-tab="people">Players</button><button role="tab" data-tab="faults">Errors</button><button id="again" style="margin-left:auto">Refresh</button><button id="out">Lock</button></nav>
     <p class="error" role="alert" id="trouble"></p>
-    <div id="list"></div>
+    <div data-page="over">
+      <div class="row range" role="group" aria-label="Time shown" style="margin-bottom:12px"><button data-r="24">Last 24 hours</button><button data-r="168">Last 7 days</button><button data-r="720">Last 30 days</button><span class="meta" id="fresh"></span></div>
+      <div class="stats" id="stats"></div>
+      <div class="charts" id="charts"></div>
+      <details class="box"><summary>The same numbers as a table</summary><div class="scroll" id="table"></div></details>
+      <div class="box" id="limits"></div>
+    </div>
+    <div data-page="reports" hidden>
+      <div class="box row">
+        <select id="show" aria-label="Show"><option value="open">Not done yet</option><option value="done">Done</option><option value="all">Everything</option></select>
+        <select id="kind" aria-label="Kind"><option value="">Bugs and ideas</option><option value="bug">Bugs</option><option value="idea">Ideas</option></select>
+        <input id="find" class="grow" type="search" aria-label="Search" placeholder="Search words or a player name">
+        <button id="csv" class="go">Download as CSV</button>
+      </div>
+      <p class="meta" style="margin:-4px 0 12px">The file opens in Excel or Google Sheets. It holds the messages the choices above leave on this page.</p>
+      <div id="list"></div>
+    </div>
+    <div data-page="people" hidden><div class="box"><h2>In the game now</h2><div class="scroll" id="live"></div></div><div class="box"><h2>Best players</h2><p class="meta">Removing a score takes it off the leaderboard. The player keeps their own fish and coins, which are saved in their browser.</p><div class="scroll" id="best"></div></div></div>
+    <div data-page="faults" hidden><div class="box"><h2>Errors in players' browsers</h2><p class="meta">Sent by the game itself when something breaks. The same error is counted once with a number.</p><div class="scroll" id="errs"></div></div></div>
   </section>
+  <div id="tip" role="status" hidden></div>
 </main>
 <script>
   const $ = (id) => document.getElementById(id), store = 'small-fry-admin'
@@ -64,13 +86,65 @@
       const why = e.status ? e.message : 'The game server did not answer. Is it running?'
       if (e.status === 401 || e.status === 403 || e.status === 429 || e.status === 503 || !data) lock(why); else $('trouble').textContent = why
     }
-    clearTimeout(timer); if (!$('panel').hidden) timer = setTimeout(() => load(), 20000)
+    clearTimeout(timer); if (!$('panel').hidden) timer = setTimeout(() => (document.activeElement?.closest('svg, details[open]') || asked ? load.later() : load()), 20000)
   }
+  load.later = () => { clearTimeout(timer); timer = setTimeout(() => load(), 20000) }
   function lock(why) { key = ''; data = null; sessionStorage.removeItem(store); clearTimeout(timer); $('panel').hidden = true; $('list').replaceChildren(); $('login').hidden = false; $('login').querySelector('.error').textContent = why || '' }
+  // ---------- overview ----------
+  let range = +sessionStorage.getItem(store + '-range') || 24, page = 'over'
+  const nice = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'K' : (Math.round(n * 10) / 10).toLocaleString()), bytes = (n) => (n == null ? 'unknown' : n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString()} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`)
+  const span = (ms) => { const m = Math.round(ms / 6e4); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} hours` : `${Math.round(m / 1440)} days` }
+  // [column, title, what one bar means, unit, divide by, keep the highest instead of the sum]
+  const CHARTS = [['peak', 'Most players at once', 'The busiest moment', 'players', 1, true], ['joins', 'Times someone joined', 'One person can join more than once', 'joins', 1], ['mins', 'Hours played', 'Everybody together', 'hours', 60], ['fish', 'Fish and birds caught', '', 'caught', 1], ['chat', 'Chat messages', 'Counted only, never kept', 'messages', 1], ['errors', 'Errors', 'Things that broke in a browser', 'errors', 1], ['in', 'Messages from players to the server', 'Moving about sends most of these', 'messages', 1], ['out', 'Data sent to players', 'Cloudflare does not charge for this', 'GB', 1e6]]
+  function buckets() { // rows of an hour each, put together into bars
+    const now = Math.floor(data.now / 36e5), step = range === 24 ? 1 : range === 168 ? 6 : 24, off = step === 1 ? 0 : Math.round(-new Date(data.now).getTimezoneOffset() / 60), key = (h) => Math.floor((h + off) / step), end = key(now), n = range / step, at = Object.fromEntries(data.cols.map((c, i) => [c, i])), out = []
+    for (let i = n - 1; i >= 0; i--) { const h = (end - i) * step - off; out.push({ t: h * 36e5, v: {} }) }
+    for (const r of data.hours) { const i = n - 1 - (end - key(r[0])); if (!out[i]) continue; for (const c of data.cols) out[i].v[c] = c === 'peak' ? Math.max(out[i].v[c] || 0, r[at[c]]) : (out[i].v[c] || 0) + r[at[c]] }
+    return { list: out, step }
+  }
+  const hm = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), dm = (d) => d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+  const when = (b, step) => { const d = new Date(b.t), e = new Date(b.t + step * 36e5); return step === 24 ? d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : `${dm(d)}, ${hm(d)} to ${hm(e)}` }
+  const NS = 'http://www.w3.org/2000/svg', sv = (t, o, text) => { const e = document.createElementNS(NS, t); for (const k in o) e.setAttribute(k, o[k]); if (text != null) e.textContent = text; return e }
+  const tip = (e, big, small) => { const t = $('tip'); t.replaceChildren(el('b', '', big), small); t.hidden = false; const r = e.getBoundingClientRect(); t.style.left = Math.min(innerWidth - 90, Math.max(90, r.left + r.width / 2)) + 'px'; t.style.top = Math.max(64, r.top) + 'px' }
+  function chart([col, title, note, unit, by, most], { list, step }) {
+    const W = 460, H = 178, L = 40, B = 22, T = 20, vals = list.map((b) => (b.v[col] || 0) / by), max = Math.max(...vals), raw = Math.max(max, by > 1 ? 0.4 : 4) / 4, p = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= raw && (by > 1 || k % 1 === 0)) || Math.ceil(raw), top = tick * 4, y = (v) => T + (H - T - B) * (1 - v / top), w = (W - L) / list.length, bw = Math.min(24, w - 2)
+    const box = el('section', 'box'), s = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${title}. ${most ? 'Highest' : 'Total'} ${nice(most ? max : vals.reduce((a, b) => a + b, 0))} ${unit}` })
+    box.append(el('h2', '', title), el('p', 'meta', `${most ? 'Highest' : 'Total'} ${nice(most ? max : vals.reduce((a, b) => a + b, 0))} ${unit}${note ? `. ${note}` : ''}`))
+    for (let i = 0; i <= 4; i++) { s.append(sv('line', { class: 'grid', x1: L, x2: W, y1: y(i * tick), y2: y(i * tick) }), sv('text', { x: L - 6, y: y(i * tick) + 4, 'text-anchor': 'end' }, nice(i * tick))) }
+    const first = vals.indexOf(max); list.forEach((b, i) => {
+      const v = vals[i], x = L + i * w + (w - bw) / 2, g = sv('g', {}), h = Math.max(v > 0 ? 2 : 0, y(0) - y(v)), r = Math.min(4, bw / 2, h), hit = sv('rect', { class: 'hit', x: L + i * w, y: T, width: w, height: H - T - B, tabindex: v > 0 ? 0 : -1, 'aria-label': `${when(b, step)}: ${nice(v)} ${unit}` })
+      if (h) g.append(sv('path', { class: 'mark', d: `M${x} ${y(0)}V${y(0) - h + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z` })); if (i === first && max > 0) g.append(sv('text', { class: 'top', x: Math.min(W - 14, Math.max(L + 12, x + bw / 2)), y: y(v) - 6, 'text-anchor': 'middle' }, nice(v)))
+      const on = () => tip(hit, `${nice(v)} ${unit}`, when(b, step)), off = () => ($('tip').hidden = true); hit.onpointerenter = hit.onpointermove = hit.onfocus = on; hit.onpointerleave = hit.onblur = off; g.append(hit); s.append(g)
+      const every = range === 24 ? 6 : range === 168 ? 4 : 7; if (i % every === 0) { const d = new Date(b.t); s.append(sv('text', { x: L + i * w + 1, y: H - 5 }, step === 1 ? hm(d) : dm(d))) }
+    }); box.append(s); return box
+  }
+  const table = (into, heads, rows, none) => { const t = el('table'), h = el('tr'); for (const [n, c] of heads) h.append(el('th', c || '', n)); t.append(h); for (const r of rows) { const q = el('tr'); r.forEach((v, i) => { const d = el('td', heads[i][1] || ''); d.append(v); q.append(d) }); t.append(q) } $(into).replaceChildren(rows.length ? t : el('p', 'meta', none)) }
+  const sure = (key, word, go) => { const b = el('button', 'danger', asked === key ? 'Really?' : word); b.onclick = () => { if (asked !== key) { asked = key; draw() } else { asked = null; go() } }; return b }
+  function overview() {
+    const B = buckets(), sum = (c) => B.list.reduce((a, b) => a + (b.v[c] || 0), 0), open = data.reports.filter((r) => !r.done), word = { 24: 'in 24 hours', 168: 'in 7 days', 720: 'in 30 days' }[range]
+    document.querySelectorAll('[data-r]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.r === range)); $('fresh').textContent = `Updated ${hm(new Date(data.now))}. Counting since ${dm(new Date(data.since))}`
+    $('stats').replaceChildren(...[['Playing now', data.online, `room for ${data.max}`], ['Most at once', nice(Math.max(0, ...B.list.map((b) => b.v.peak || 0))), word], ['Hours played', nice(sum('mins') / 60), word], ['Players with a score', nice(data.players), 'ever'], ['Messages to read', open.length, ['bug', 'idea'].map((k) => { const n = open.filter((r) => r.kind === k).length; return `${n} ${k}${n === 1 ? '' : 's'}` }).join(', ')], ['Errors', nice(sum('errors')), word], ['Running for', span(data.now - data.up), 'since the last restart']].map(([n, v, s]) => { const d = el('div', '', n); d.prepend(el('b', '', v)); d.append(el('small', '', s)); return d }))
+    $('charts').replaceChildren(...CHARTS.map((c) => chart(c, B)))
+    table('table', [['When'], ...CHARTS.map((c) => [c[1], 'n'])], [...B.list].reverse().map((b) => [when(b, B.step), ...CHARTS.map((c) => nice((b.v[c[0]] || 0) / c[4]))]), '')
+    // what today has used of Cloudflare's free plan. Its day starts at midnight UTC
+    const day = Math.floor(data.now / 864e5) * 24, at = Object.fromEntries(data.cols.map((c, i) => [c, i])), today = (c) => data.hours.filter((r) => r[0] >= day).reduce((a, r) => a + r[at[c]], 0), req = today('in') / 20 + today('joins'), gb = today('awake') * 0.128, disk = data.size.disk ?? data.size.board + data.size.reports + data.size.stats, reset = hm(new Date((day + 24) * 36e5)), L = $('limits')
+    L.replaceChildren(el('h2', '', "How much of Cloudflare's free plan is used"), el('p', 'meta', `Worked out here from the game's own counts, so Cloudflare's numbers can differ a little. The first two start again every day at ${reset} your time. If one fills up, the game stops until then, unless you are on a paid plan.`))
+    for (const [n, v, m, say] of [['Requests today', req, 1e5, `${nice(req)} of 100K. 20 game messages count as one`], ['Running time today', gb, 13000, `${nice(today('awake') / 3600)} hours awake of about ${Math.floor(13000 / 0.128 / 3600)}`], ['Storage', disk, 1e9, `${bytes(disk)} of 1 GB. Scores ${bytes(data.size.board)}, messages ${bytes(data.size.reports)}, these charts ${bytes(data.size.stats)}`]]) { const d = el('div', 'use' + (v / m > 0.8 ? ' high' : '')), h = el('div', 'row'), p = el('progress'); p.max = m; p.value = v; p.setAttribute('aria-label', n); h.append(el('b', '', `${n}: ${(v / m * 100).toFixed(v / m < 0.1 ? 1 : 0)}%${v / m > 0.8 ? ', nearly full' : ''}`), el('span', 'meta', say)); d.append(h, p); L.append(d) }
+  }
+  function people() {
+    table('live', [['Name'], ['Where'], ['Minutes', 'n'], ['']], data.live.map((q) => [q.n + (q.dev ? ' (Dev Mode)' : ''), q.at || 'Joining', String(q.mins), sure('k' + q.id, 'Send off', () => load({ do: 'kick', id: q.id }))]), 'Nobody is playing right now.')
+    table('best', [['Name'], ['Coins earned', 'n'], ['Fish', 'n'], ['Kinds', 'n'], ['Knockouts', 'n'], ['']], data.best.map((q) => [q.n, ...[q.score, q.fish, q.kinds, q.kos].map((v) => (v || 0).toLocaleString()), sure('e' + q.k, 'Remove score', () => load({ do: 'erase', id: q.k }))]), 'No scores yet.')
+    table('errs', [['What broke', 'w'], ['Where', 'w'], ['Times', 'n'], ['Last seen']], data.errs.map((q) => [q.x, q.where || '', String(q.n), new Date(q.at).toLocaleString()]), 'Nothing has broken. Lovely.')
+  }
+  const picked = () => { const q = $('find').value.trim().toLowerCase(), show = $('show').value, kind = $('kind').value; return data.reports.filter((r) => (show === 'all' || (show === 'done') === !!r.done) && (!kind || r.kind === kind) && (!q || `${r.text} ${r.from}`.toLowerCase().includes(q))) }
+  $('csv').onclick = () => { // a spreadsheet must never run what a player typed, so anything that looks like a formula gets a quote in front
+    const cell = (v) => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"` }, rows = [['Date', 'Kind', 'Player', 'Message', 'About their device', 'Done'], ...picked().map((r) => [new Date(r.at).toLocaleString('sv'), r.kind === 'bug' ? 'Bug' : 'Idea', r.from, r.text, r.about, r.done ? 'Yes' : 'No'])]
+    const a = el('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `small-fry-messages-${new Date().toLocaleDateString('sv')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
   function draw() {
-    const all = data.reports, open = all.filter((r) => !r.done), q = $('find').value.trim().toLowerCase(), show = $('show').value, kind = $('kind').value
-    $('stats').replaceChildren(...[['Bugs to fix', open.filter((r) => r.kind === 'bug').length], ['Ideas to read', open.filter((r) => r.kind === 'idea').length], ['Playing now', data.online], ['Players ever scored', data.players]].map(([n, v]) => { const d = el('div', '', n); d.prepend(el('b', '', v)); return d }))
-    const list = all.filter((r) => (show === 'all' || (show === 'done') === !!r.done) && (!kind || r.kind === kind) && (!q || `${r.text} ${r.from}`.toLowerCase().includes(q)))
+    document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === page)); document.querySelectorAll('[data-page]').forEach((d) => (d.hidden = d.dataset.page !== page)); $('tip').hidden = true
+    overview(); people(); const all = data.reports
+    const list = picked()
     $('list').replaceChildren(...list.map((r) => {
       const box = el('article', 'box' + (r.done ? ' done' : '')), head = el('div', 'row'), acts = el('div', 'row')
       head.append(el('span', 'tag ' + r.kind, r.kind === 'bug' ? 'Bug' : 'Idea'), el('b', '', r.from), el('span', 'meta', new Date(r.at).toLocaleString()))
@@ -85,6 +159,7 @@
   }
   $('login').onsubmit = (e) => { e.preventDefault(); key = $('key').value.trim(); $('key').value = ''; if (key) load() }
   $('show').onchange = $('kind').onchange = $('find').oninput = () => { asked = null; if (data) draw() }
+  document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { page = b.dataset.tab; asked = null; draw() })); document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { range = +b.dataset.r; sessionStorage.setItem(store + '-range', range); draw() }))
   $('again').onclick = () => load()
   $('out').onclick = () => lock()
   if (key) load()

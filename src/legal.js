@@ -22,15 +22,18 @@ export const PAGES = {
 <p class="hint">Last updated ${SITE.updated}</p>
 <p><b>In short:</b> no account, no email, no password, no adverts, no tracking and no cookies.</p>
 <h3>Kept on your own device</h3>
-<p>Your browser stores your progress, look, settings, player name and a random ID. When you play alone, your scores and any bug reports are stored there too. "Start over" erases your progress. Clearing this site's data in your browser erases everything.</p>
+<p>Your browser stores your progress, the things in your bag, look, settings, player name and a random ID. When you play alone, your scores and any bug reports are stored there too. "Start over" erases your progress. Clearing this site's data in your browser erases everything.</p>
 <h3>When you play with others</h3>
-<p>Your name, look, movements, actions and chat are sent to the game's server and passed to other players. Chat and movements are not saved.</p>
+<p>Your name, look, movements, actions and chat are sent to the game's server and passed to other players. They can see when you fish, what you catch, and when you are talking or writing in chat. Chat and movements are not saved.</p>
 <p>The server does save:</p>
 <ul>
 <li>the leaderboard: your random ID, name, score, catches and knockouts</li>
 <li>the town's progress</li>
 <li>bug reports and ideas you send, with your name, where you were standing, your screen size and whether you use touch or a mouse</li>
+<li>counts for each hour of the last 30 days, such as how many people played and how many fish were caught. They hold no names</li>
+<li>if the game breaks: the error message, where in the game's code it happened and how often. It holds no name</li>
 </ul>
+<p>The owner of the server can see who is playing right now and roughly where on the planet they are. In Dev Mode the owner can change the weather, start events, move players or give them powers.</p>
 <p>The company hosting a server may keep ordinary connection records, such as your internet (IP) address.</p>
 <h3>Voice chat</h3>
 <p>Off unless you turn it on. Sound goes directly between players and is not recorded. This means the players you talk with can learn your IP address. Over the internet, a Cloudflare server (stun.cloudflare.com) is asked for that address to make the connection.</p>
@@ -45,7 +48,7 @@ export const PAGES = {
 <li>Be kind. No bullying, hate, threats or sexual content, in chat, voice or names.</li>
 <li>Don't share your own or anyone else's personal details.</li>
 <li>No cheating, bots or attempts to break the server.</li>
-<li>Slingshot fights are part of the game. Following someone around to spoil their fun is not.</li>
+<li>Fights with slingshots and bows are part of the game. Following someone around to spoil their fun is not.</li>
 <li>Mute anyone you don't want to hear (Menu, then Players).</li>
 </ul>
 <h3>Terms of service</h3>
@@ -57,7 +60,8 @@ export const PAGES = {
 <li>You are responsible for what you say and do while playing.</li>
 <li>Small Fry's own art, sounds and code belong to its makers.</li>
 </ul>
-<p>If you don't agree with these, please don't play.</p>`],
+<p>If you don't agree with these, please don't play.</p>
+<p><b>By playing you agree to these rules.</b></p>`],
 
   support: ['Support', () => `
 <h3>Something broken, or an idea?</h3>

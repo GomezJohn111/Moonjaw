@@ -13,5 +13,6 @@ export async function adminCall(room, { method, auth, body, who }, key) {
   if (method === 'GET') return [200, room.feedback()]
   if (method !== 'POST') return [405, { error: 'Not allowed' }]
   let m; try { m = JSON.parse(body) } catch { return [400, { error: 'That request could not be read' }] }
+  if (m?.do === 'kick' || m?.do === 'erase') return room[m.do](m.id) ? [200, room.feedback()] : [404, { error: 'That player is no longer there' }]
   return room.sort(m?.id, m?.do) ? [200, room.feedback()] : [404, { error: 'That message is no longer there' }]
 }

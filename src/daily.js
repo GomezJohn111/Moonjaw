@@ -11,6 +11,8 @@ const SAY = {
   bram: { ask: 'Shh. I have a small favour to ask. Quietly.', done: ['Wonderful. The trees and I are both impressed.'] },
   yuki: { ask: 'I wrote down a favour so I would not forget how to ask. Ahem.', done: ['Thank you! I had a speech, but it froze.'] },
   tavi: { ask: 'I had another idea. This one is mostly safe.', done: ['Ha! I knew it would work. I did not know, actually.'] },
+  opal: { ask: 'The frogs voted. This is what we need today.', done: ['The frogs say thank you. I am translating loosely.'] },
+  cole: { ask: 'Hammer broke, so I am asking for favours instead.', done: ['Solid work. I would let you hold my good hammer.'] },
 }
 // each kind: r is a chance maker, gives { title, task, need, pay, at, fits(event) }. Events: { t: 'fish', f, cm, part, night } and { t: 'chest' }
 const KINDS = [

@@ -1,0 +1,4 @@
+// A chest opening, in eight pictures:  await import('/test/chest.js'); await lid()    needs drive.js and look.js first
+const g = window.__game
+window.lid = async (n = 0) => { g.save.chests = {}; const c = g.chests[n]; c.open = 0; g.put(g.offset(c.d, 0, 1.3)); g.P.swim = g.P.under = true; g.P.h = c.h + 0.9; await run(0.3, 'KeyQ'); let got = null; g.openChest(c, () => { got = c.open }); const u = c.d, cam = g.cam, T = [0.12, 0.3, 0.55, 0.61, 0.66, 0.74, 0.95, 1.5]
+  await strip(8, async (i) => { let k = 0; while (c.open < T[i] && k++ < 200) { g.P.h = c.h + 1; g.step(1 / 60) } g.draw(); const f = c.face, side = f.clone().cross(u), eye = u.clone().multiplyScalar(120 + c.h); cam.position.copy(eye).addScaledVector(f, 2.3).addScaledVector(side, 1.1).addScaledVector(u, 1.3); cam.up.copy(u); cam.lookAt(eye.clone().addScaledVector(u, 0.55)); cam.updateMatrixWorld(true); g.rr.render(g.scene, cam, eye) }, [262, 134, 500, 500], 4); return got }

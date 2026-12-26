@@ -15,11 +15,11 @@ const store = {
   load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) { if (e.code !== 'ENOENT') { console.error(`Could not read ${file}, so it is left alone and a new one is started beside it:`, e.message); fs.copyFileSync(file, `${file}.bad-${Date.now()}`) } return null } },
   save(d) { fs.writeFileSync(file + '.new', JSON.stringify(d)); fs.renameSync(file + '.new', file) },
 }
-const room = new Room({ store }); setInterval(() => room.tick(), 80)
 // with a password made here, the panel only answers this computer: the connection is not encrypted. Set ADMIN_KEY (behind https) to open it from elsewhere
 const keyFile = path.join(path.dirname(file), 'admin-key.txt'), own = !process.env.ADMIN_KEY
 let KEY = process.env.ADMIN_KEY
 if (own) { try { KEY = fs.readFileSync(keyFile, 'utf8').trim() } catch { /* first run */ } if (!KEY || KEY.length < 12) { KEY = randomBytes(12).toString('base64url'); fs.writeFileSync(keyFile, KEY + '\n') } }
+const room = new Room({ store, key: KEY, near: own }); room.disk = () => { try { return fs.statSync(file).size } catch { return 0 } }; setInterval(() => room.tick(), 80)
 function panel(q, r) {
   const who = q.socket.remoteAddress || '', reply = (status, data) => r.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(data))
   if (own && !/^(::1$|127\.|::ffff:127\.)/.test(who)) return reply(403, { error: 'The admin panel only opens on the computer running the game' })
@@ -44,9 +44,10 @@ server.on('upgrade', (q, s) => {
   if (!key || !q.url.startsWith('/play') || !same) { s.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return } // only pages from this server may connect
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`); s.setNoDelay(true)
   let buf = Buffer.alloc(0), text = [], size = 0, alive = true, closed = false
-  const c = room.open((m) => { if (!closed && s.writableLength < 2e6) s.write(frame(1, Buffer.from(m))) })
+  const c = room.open((m) => { if (!closed && s.writableLength < 2e6) s.write(frame(1, Buffer.from(m))) }, /^(::1$|127\.|::ffff:127\.)/.test(q.socket.remoteAddress || ''))
   const end = () => { if (closed) return; closed = true; clearInterval(beat); room.close(c); s.destroy() }
   const beat = setInterval(() => { if (!alive) return end(); alive = false; s.write(frame(9, Buffer.alloc(0))) }, 20000)
+  c.end = () => setTimeout(end, 50)
   s.on('data', (d) => {
     alive = true; buf = buf.length ? Buffer.concat([buf, d]) : d
     while (buf.length >= 2) {

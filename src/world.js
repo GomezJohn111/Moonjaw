@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { R, V, T, Builder, angle, clamp, frame, lerp, ll, noise, offset, place, rng, smooth } from './geo.js'
 import { GRASS_REACH, U, cloud, flame, flower, grass, terrain as terrainMat, water, sky, weed } from './render.js'
 import { fx, mats, paint, parts } from './assets.js'
-import { OPEN, REGIONS } from './data.js'
+import { OPEN, REGIONS, WATERS } from './data.js'
 
 for (const r of REGIONS) r.dir = ll(r.lat, r.lon)
 export const region = Object.fromEntries(REGIONS.map((r) => [r.id, r]))
@@ -23,9 +23,10 @@ const BLOBS = [
 ].map(([d, r, top = 1]) => ({ d, r, top, c: Math.cos((r * 1.12 + 16) / R) }))
 const PEAK = F(28, -26), POND = F(-4.2, 4.2), HILL = H(-7.5, -6), LAKE2 = L(-6, -14)
 const CALM = [H(0, 6), harbor.dir, H(-2, -6), L(3, 6), F(-2, 5), P(0, 4), tropic.dir].map((d) => ({ d, c: Math.cos(30 / R) }))
+const HOLES = [[ll(...WATERS.find((w) => w.id === 'trench').ll), 25, 15], [ll(-8, -118), 34, 6], [ll(-32, 104), 28, 4]] // the Long Drop, Serpent Deep, the Grey Water
 const far = (a, b) => Math.acos(clamp(a.dot(b), -1, 1)) * R
 const N3 = (d, s, o) => noise(d.x * R / s + o, d.y * R / s + o, d.z * R / s + o) - 0.5
-const c60 = Math.cos(60 / R), c12 = Math.cos(12 / R)
+const cLava = Math.cos(3.3 / R), c60 = Math.cos(60 / R), c12 = Math.cos(12 / R)
 
 export function height(d) {
   const n = N3(d, 6, 40), n2 = N3(d, 2.3, 80), n0 = N3(d, 26, 10), n1 = N3(d, 11, 60)
@@ -44,13 +45,19 @@ export function height(d) {
   if (d.dot(tropic.dir) > c60) h = lerp(h, -1.4, 1 - smooth(2.4, 5.7, far(d, tropic.dir) + n * 2.4))
   if (d.dot(fen.dir) > c60) h = lerp(h, -0.3 + n * 1.5 + n2 * 0.5 + n1 * 1.5, 1 - smooth(20, 40, far(d, fen.dir) + n0 * 14))
   if (d.dot(ember.dir) > c60) { const a = far(d, ember.dir); h += 15 * Math.pow(1 - smooth(4, 32, a + n1 * 6), 1.25); h = lerp(h, 12.2, 1 - smooth(3.2, 6.4, a)) }
-  return h < -1.1 ? -1.1 + (h + 1.1) * 3 : h // the sea floor falls away: deep enough to dive
+  if (h < -1.1) h = -1.1 + (h + 1.1) * 3 // the sea floor falls away: deep enough to dive
+  if (h < -6) for (const [c, r, deep] of HOLES) { const q = d.dot(c); if (q > 0.9) h -= deep * (1 - smooth(r * 0.3, r, Math.acos(Math.min(1, q)) * R + n * 5)) } // and in a few places it keeps falling
+  return h
 }
 const nearest = (d, list, f) => { let b, bd = 9e9; for (const r of list) { const k = f(r); if (k < bd) { bd = k; b = r } } return [b, bd] }
 export const regionAt = (d) => nearest(d, REGIONS, (r) => -d.dot(r.dir))[0]
 // which fish live here: past a region's reach it is open water
 const REACH = { harbor: 62, lake: 58, frost: 66, tropic: 56, fen: 54, ember: 58 }
 export function watersAt(d) { const [r] = nearest(d, REGIONS, (r) => far(d, r.dir) - REACH[r.id]); return far(d, r.dir) < REACH[r.id] || height(d) > -4.4 ? r : OPEN }
+
+// the small stretches with fish of their own, and the one you are standing at, if any
+export const waters = WATERS.map((w) => ({ ...w, d: w.ll ? ll(...w.ll) : offset(region[w.on[0]].dir, w.on[1], w.on[2]) }))
+export const specialAt = (d) => waters.find((w) => far(d, w.d) < w.r) || null
 
 const platforms = []
 // things you bump into, kept in 12 m cells so only the nearby ones are looked at
@@ -60,7 +67,21 @@ function collide(c) { colliders.push(c); const k = cell(cq(c.d.x), cq(c.d.y), cq
 let aroundKey = '', aroundList = []
 export function around(d) { const x = cq(d.x), y = cq(d.y), z = cq(d.z), k = cell(x, y, z); if (k !== aroundKey) { aroundKey = k; aroundList = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const q = cells.get(cell(x + a, y + b, z + c)); if (q) aroundList.push(...q) } } return aroundList }
 export const addCollider = (c) => { aroundKey = ''; return collide(c) }
-export const blocked = (nd, from, pad = 0.25) => around(nd).some((c) => { const a = c.d.dot(nd); return a > 0.99 && Math.acos(Math.min(1, a)) * R < c.r + pad && a > c.d.dot(from) })
+// A collider with a top (y, metres above the sea) can be jumped over or stood on. round: its top is a dome, like a boulder's
+const topOf = (c, q) => (c.round ? c.y - c.tall * (1 - Math.sqrt(Math.max(0, 1 - (q / c.r) ** 2))) : c.y)
+export const STEP = 0.42 // what your feet simply step over
+// solid things that move: boats, animals, people. The game fills this in again every frame. lo and hi: from where to where they reach, deck: a height you can stand at
+export const bodies = []
+// h: how high your feet are. Without it everything blocks, however low
+export const blocked = (nd, from, pad = 0.25, h = null, lift = STEP, on = null) => around(nd).some((c) => { const a = c.d.dot(nd); if (a < 0.99 || a <= c.d.dot(from)) return false; const q = Math.acos(Math.min(1, a)) * R; return q < c.r + pad && !(h != null && c.y != null && h + lift > (lift > STEP || on === c ? topOf(c, Math.min(q, c.r)) : c.y)) })
+  || (h != null && bodies.some((c) => { const a = c.d.dot(nd); return a > 0.99 && a > c.d.dot(from) && Math.acos(Math.min(1, a)) * R < c.r + pad * 0.7 && h + 1.45 > c.lo && (c.deck != null ? h + lift < c.deck : h + 0.06 < c.hi) }))
+// what is under your feet when they are h metres up: the ground, a dock, or the top of something you climbed on
+export function footing(d, h, lift = STEP) {
+  const g = ground(d); for (const c of around(d)) { if (c.y == null || c.y <= g.h) continue; const q = far(c.d, d); if (q >= c.r) continue; const y = topOf(c, q); if (y > g.h && h + lift > y) { g.h = y; g.wood = !!c.wood; g.stone = !c.wood; g.on = c } }
+  for (const c of bodies) if (c.deck != null && c.deck > g.h && h + lift > c.deck && far(c.d, d) < c.r) { g.h = c.deck; g.wood = true; g.on = c } return g
+}
+export const LAVA = 12.24, molten = (d) => d.dot(ember.dir) > cLava // the pool in the crater
+export const level = (d) => (molten(d) ? LAVA : 0) // how high the surface of the water (or the lava) is here
 function platform(d, hx, hz, h) { const f = frame(d); platforms.push({ d, X: f.X, Z: f.Z, hx, hz, h }) }
 export function platformAt(d) {
   let best = null
@@ -72,7 +93,16 @@ export function platformAt(d) {
   return best
 }
 export function ground(d) { const p = platformAt(d), h = height(d); return p && p.h > h ? { h: p.h, wood: true } : { h, wood: false } }
-export const fishable = (d) => height(d) < -0.35 && !platformAt(d)
+export const fishable = (d) => (height(d) < -0.35 && !platformAt(d)) || molten(d)
+// which way the ground leans at d: straight up on the flat
+export function slope(d) { if (platformAt(d)) return d.clone(); const f = frame(d), m = 0.35, x = height(step(d, f.X, m)) - height(step(d, f.X, -m)), z = height(step(d, f.Z, m)) - height(step(d, f.Z, -m)); return d.clone().addScaledVector(f.X, -x / (2 * m)).addScaledVector(f.Z, -z / (2 * m)).normalize() }
+const at3 = (d, up) => d.clone().multiplyScalar(R + height(d) + up)
+const step = (d, v, m) => d.clone().multiplyScalar(R).addScaledVector(v, m).normalize()
+// what you walk on, for the sound of it and for footprints
+export function soil(d, h = height(d)) {
+  const g = regionAt(d).id; if (molten(d)) return 'lava'; if (g === 'frost') return h > 0.1 ? 'snow' : 'sand'; if (g === 'fen' && h < 0.75) return 'mud'; if (g === 'ember') return h < 0.85 ? 'sand' : 'stone'
+  if (h > 7) return 'stone'; return h < (g === 'tropic' ? 1.05 : 0.5) ? 'sand' : 'grass'
+}
 
 // ---------- planet mesh (cube-sphere, shared by land and sea) ----------
 const AXES = [[V(1, 0, 0), V(0, 1, 0)], [V(-1, 0, 0), V(0, 1, 0)], [V(0, 1, 0), V(0, 0, 1)], [V(0, -1, 0), V(0, 0, 1)], [V(0, 0, 1), V(0, 1, 0)], [V(0, 0, -1), V(0, 1, 0)]].map(([n, u]) => [n, u, n.clone().cross(u)])
@@ -149,10 +179,11 @@ class Scatter {
 const on = (d, yaw = 0, sink = 0, s = 1) => place(d, height(d) - sink, yaw, s)
 const mul = (M, ...t) => M.clone().multiply(T(...t))
 // top/cr describe a rough sphere the camera should not enter (canopies, houses)
-const solid = (d, r, top = 0, cr = 0) => collide({ d: d.clone(), r, c: cr ? d.clone().multiplyScalar(R + height(d) + top) : null, cr })
+// tall: how high it is, for things low enough to jump over; more: round, wood
+const solid = (d, r, top = 0, cr = 0, tall = 0, more) => collide({ d: d.clone(), r, c: cr ? d.clone().multiplyScalar(R + height(d) + top) : null, cr, ...(tall && { y: height(d) + tall, tall, ...more }) }), high = (n) => parts[n].box.max.y
 export const lamps = [] // { p, reach }: lights that come on at night
 
-export const doors = [], spots = [] // doors lead to a room; spots are things you can use
+export const tower = { up: 0 }, doors = [], spots = [] // doors lead to a room; spots are things you can use
 function house(B, d, yaw, w, l, wall, roof, door, { room, shop = false, snow = false, trim = 0xfaf2e2 } = {}) {
   const k = w / 1.44, M = on(d, yaw, 0.12).multiply(T(0, 0, 0, 0, 0, 0, k, k * 0.92, l / 1.32)), c = { 1: wall, 2: roof, 3: trim, 4: door }
   B.add('house', M, c); if (shop) B.add('shopfront', M); if (snow) B.add('snowroof', M)
@@ -170,10 +201,10 @@ function dock(B, d, hx, hz, h) {
   }
 }
 function lamp(B, d, yaw = 0) { const p = platformAt(d), M = place(d, p ? p.h : height(d) - 0.05, yaw); B.add('lamp', M); solid(d, 0.25); lamps.push({ p: V(0, 2.7, 0).applyMatrix4(M), reach: 8 }) }
-function crate(B, d, yaw, s = 0.7, full = true) { B.add(full ? 'crate' : 'crateshut', on(d, yaw, 0.04, s / 0.4)); solid(d, s * 0.7) }
-function barrel(B, d) { B.add('barrel', on(d, d.x * 40, 0.04, 2.1)); solid(d, 0.45) }
+function crate(B, d, yaw, s = 0.7, full = true) { B.add(full ? 'crate' : 'crateshut', on(d, yaw, 0.04, s / 0.4)); solid(d, s * 0.62, 0, 0, high(full ? 'crate' : 'crateshut') * s / 0.4 - 0.04, { wood: true }) }
+function barrel(B, d) { B.add('barrel', on(d, d.x * 40, 0.04, 2.1)); solid(d, 0.45, 0, 0, high('barrel') * 2.1 - 0.04, { wood: true }) }
 function sign(B, d, yaw, c) { B.add('sign', on(d, yaw), { 4: c }); solid(d, 0.25) }
-function rock(B, d, s, snow) { const y = s * 7 % 6, M = on(d, y, s * 0.12, s * 0.92); B.add('rock' + Math.floor(s * 31 % 3), M); if (snow) B.add('drift', M); if (s > 0.5) solid(d, s * 0.95) }
+function rock(B, d, s, snow) { const y = s * 7 % 6, M = on(d, y, s * 0.12, s * 0.92); const n = 'rock' + Math.floor(s * 31 % 3); B.add(n, M); if (snow) B.add('drift', M); if (s > 0.5) solid(d, s * 0.95, 0, 0, high(n) * s * 0.92 - s * 0.12, { round: true }) }
 function broadleaf(B, d, s, cols, r) { const M = on(d, r() * 6, 0.05, s); r(); B.add(r() < 0.55 ? 'leafy0' : 'leafy1', M, cols[Math.floor(r() * cols.length)]); solid(d, 0.35 * s) }
 function pine(B, d, s, c, r) { B.add('pine', on(d, r() * 6, 0.05, s), c); solid(d, 0.4 * s) }
 function palm(B, d, s, r) { B.add('palm', on(d, r() * 6, 0.1, s), r() < 0.5 ? 0x7fb04a : 0x6aa552); solid(d, 0.3 * s) }
@@ -192,8 +223,13 @@ export function buildWorld(scene) {
   house(B, H(-1, -4.5), 0.1, 4, 4.4, 0xf2dcae, 0xc4563a, 0x3f7f96, { shop: true, room: 'shop' })
   house(B, H(5.6, -2.6), -0.35, 3.4, 3.8, 0xe08a70, 0x4c6480, 0xe0b04a, { room: 'home' })
   house(B, H(8.6, 3.2), -1.2, 3, 3.4, 0x8fc0b4, 0xb8703c, 0xb84a38, { room: 'ines' })
-  house(B, H(-14, 0.5), 0.9, 3.4, 3.6, 0xd8c8e0, 0x7a5a80, 0x3f7f96); house(B, H(-12.5, -9), 0.5, 3.2, 3.6, 0xf0c8a0, 0x4c6480, 0xb84a38); house(B, H(13.5, -7), -0.7, 3.6, 4, 0xc0d0a0, 0xb8703c, 0xe0b04a)
-  { const M = on(HILL, 0.5, 0.35); B.add('lighthouse', M); solid(HILL, 1.7, 2, 2.2); lamps.push({ p: V(0, 8.2, 0).applyMatrix4(M), reach: 14 }) }
+  house(B, H(-14, 0.5), 0.9, 3.4, 3.6, 0xd8c8e0, 0x7a5a80, 0x3f7f96, { room: 'library' }); house(B, H(-12.5, -9), 0.5, 3.2, 3.6, 0xf0c8a0, 0x4c6480, 0xb84a38, { room: 'bakery' }); house(B, H(13.5, -7), -0.7, 3.6, 4, 0xc0d0a0, 0xb8703c, 0xe0b04a, { room: 'aquarium' })
+  { const M = on(HILL, 0.5, 0.35); B.add('lighthouse', M); solid(HILL, 1.7, 2, 2.2); lamps.push({ p: V(0, 8.2, 0).applyMatrix4(M), reach: 14 }); entry('light', M, 0, 0, 2.5)
+    // the lookout: a timber balcony hung on the front of the tower. From inside, the stairs lead up to it
+    const Y = 7.62, box = (x, y, z, a, b, c, rx = 0) => B.add('plank1', M.clone().multiply(T(x, y, z, rx, 0, 0, a, b, c)))
+    for (let i = 0; i < 5; i++) B.add('plank' + i % 3, M.clone().multiply(T(0, Y, 1.42 + i * 0.47, 0, i % 2 ? Math.PI : 0, 0, 1.4, 1, 1.02)))
+    for (const s of [-1, 1]) { box(s * 1, Y - 0.72, 2.05, 0.055, 1, 4.6, -0.7); for (const z of [1.5, 2.5, 3.46]) box(s * 1.32, Y + 0.88, z, 0.045, 7, 0.2); box(s * 1.32, Y + 0.92, 2.48, 0.07, 0.7, 4.6); box(s * 1.32, Y + 0.48, 2.48, 0.035, 0.7, 4.4) }
+    box(0, Y + 0.92, 3.46, 1.4, 0.7, 0.3); box(0, Y + 0.48, 3.46, 1.36, 0.7, 0.16); box(0, Y + 0.88, 3.46, 0.045, 7, 0.2); tower.up = Y - 0.35 }
   { const d = H(-4.4, 2.6), M = on(d, 0.5, 0.05); B.add('stall', M); solid(d, 1.35); lamps.push({ p: V(0, 2, 0).applyMatrix4(M), reach: 5 }) } // Marlow's stall
   lamp(B, H(3.4, 8.8), 2.6); lamp(B, H(-1.3, 23.6)); lamp(B, H(-2.2, 1.2), 0.5); lamp(B, H(-10.5, 3.4), 1)
   crate(B, H(5.6, 9), 0.3); crate(B, H(6.4, 8.4), 0.8, 0.9, false); crate(B, H(-2, 6.6), 0.4, 0.55); barrel(B, H(-6.6, 3.2)); barrel(B, H(3, -5.4))
@@ -205,16 +241,16 @@ export function buildWorld(scene) {
   dock(B, L(0.5, 6.4), 0.9, 2.6, 0.55)
   const fires = []
   { // tent + campfire
-    const d = L(7.6, 9.2); B.add('tent', on(d, 2.5, 0.02)); solid(d, 1.5, 0.8, 1.8)
-    const c = L(4.2, 11.4), K = on(c); B.add('firepit', K); fires.push(K); lamps.push({ p: V(0, 0.7, 0).applyMatrix4(K), reach: 9 }); solid(c, 0.6)
-    const s = L(2.8, 12.2); B.add('seat', on(s, 1, 0.02)); solid(s, 0.6)
+    const d = L(7.6, 9.2); B.add('tent', on(d, 2.5, 0.02)); solid(d, 1.5, 0.8, 1.8); entry('tent', on(d, 2.5, 0.02), 0, 0, 2.1)
+    const c = L(4.2, 11.4), K = on(c); B.add('firepit', K); fires.push(K); lamps.push({ p: V(0, 0.7, 0).applyMatrix4(K), reach: 9 }); solid(c, 0.6, 0, 0, 0.34, { fire: true })
+    const s = L(2.8, 12.2); B.add('seat', on(s, 1, 0.02)); solid(s, 0.6, 0, 0, 0.46, { wood: true })
   }
-  sign(B, L(14, 4), 0, 0xa8d0e0); house(B, L(-13, 12), 0.6, 3.6, 3.8, 0xe8c890, 0x8a4a30, 0x4a7a5a)
+  sign(B, L(14, 4), 0, 0xa8d0e0); house(B, L(-13, 12), 0.6, 3.6, 3.8, 0xe8c890, 0x8a4a30, 0x4a7a5a, { room: 'cabin' })
 
   // --- Frostcap ---
   {
     house(B, F(1.4, 9), 2.4, 3, 3.2, 0x9a5c44, 0x8a94a8, 0xe0b04a, { snow: true, room: 'yuki' })
-    const d = F(-7.4, -3); B.add('snowman', on(d, 1.2, 0.04)); solid(d, 0.65, 1.1, 1.1); const w = F(3.9, 7.2); B.add('woodpile', on(w, 2.4, 0.02, 1.2)); solid(w, 0.7)
+    const d = F(-7.4, -3); B.add('snowman', on(d, 1.2, 0.04)); solid(d, 0.65, 1.1, 1.1); const w = F(3.9, 7.2); B.add('woodpile', on(w, 2.4, 0.02, 1.2)); solid(w, 0.6, 0, 0, 0.82, { wood: true })
     for (let i = 0; i < 6; i++) { const q = offset(POND, Math.cos(i * 1.9) * (1 + i * 0.35), Math.sin(i * 1.9) * (1 + i * 0.35)); B.add('floe', place(q, 0.0, i).multiply(T(0, 0, 0, 0, 0, 0, 0.6 + r() * 0.35, 1, 0.5 + r() * 0.3))) }
   }
   // --- Coral Shallows ---
@@ -226,14 +262,15 @@ export function buildWorld(scene) {
     for (let i = 0; i < 9; i++) { const a = r() * 6.3, k = 1 + r() * 2, q = P(Math.cos(a) * k, Math.sin(a) * k); B.add('coral' + i % 2, place(q, -0.62, a, 0.62)) }
   }
   // --- Willow Fen, Ember Isle and the small islands ---
-  { dock(B, E(2, 0), 0.8, 3.6, 0.42); lamp(B, E(2, 4.6)); sign(B, offset(EAST, 0, 0), 0.4, 0x6a8a4a); for (const [x, z, s] of [[-7, 3, 1], [9, -8, 0.8], [-12, -10, 1.2]]) { const d = E(x, z); B.add('mushrooms', on(d, x, 0.05, s * 1.6)); solid(d, 0.55 * s) } }
-  solid(ember.dir, 3.5) // nobody walks on lava
-  { for (let i = 0; i < 5; i++) { const a = i * 1.26, d = I(Math.cos(a) * 3.9, Math.sin(a) * 3.9), M = on(d, i, 0.25, 1 + (i % 2) * 0.3); B.add('vent', M); solid(d, 1.1); lamps.push({ p: V(0, 0.8, 0).applyMatrix4(M), reach: 7 }) } }
+  { const pot = E(-2.9, 6.15), iron = I(21.8, 12.3); B.add('cauldron', on(pot, 0.4, 0.03, 1.1)); solid(pot, 0.42, 0, 0, 0.55); lamps.push({ p: at3(pot, 0.5), reach: 4 }); B.add('anvil', on(iron, 0.3, 0.04, 1.05)); solid(iron, 0.36, 0, 0, 0.72) } // Opal's pot, Cole's anvil
+  { dock(B, E(2, 0), 0.8, 3.6, 0.42); lamp(B, E(2, 4.6)); sign(B, offset(EAST, 0, 0), 0.4, 0x6a8a4a); for (const [x, z, s] of [[-7, 3, 1], [9, -8, 0.8], [-12, -10, 1.2]]) { const d = E(x, z); B.add('mushrooms', on(d, x, 0.05, s * 1.6)); solid(d, 0.62 * s, 0, 0, s * 1.2, { spring: true }) } }
+  { for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.94, d = I(Math.cos(a) * 4.5, Math.sin(a) * 4.5), M = on(d, i, 0.25, 1 + (i % 2) * 0.3); B.add('vent', M); solid(d, 1.05, 0, 0, high('vent') * (1 + (i % 2) * 0.3) - 0.25, { round: true }); lamps.push({ p: V(0, 0.8, 0).applyMatrix4(M), reach: 7 }) } }
+  dock(B, I(0, 6.5), 0.9, 2.7, height(I(0, 8.2)) + 0.12); sign(B, I(1.7, 9.4), 0.3, 0xc8502a) // a gangway over the crater, for fishing in the lava
   { const M = place(REEF, -0.5, 0.7).multiply(T(0, 0, 0, 0.12, 0, 0.3, 1.5, 1.5, 1.5)); B.add('wreck', M); solid(REEF, 2.4) }
   for (const [d, n] of [[ll(-14, -20), 1], [ll(30, -62), 2], [ll(-8, -120), 3], [ll(-16, 80), 4], [ll(-55, -10), 5], [ll(14, -58), 6], [ll(-30, 150), 7], [ll(40, 170), 8]]) { if (height(d) > -2) continue; B.add('buoy', place(d, 0, n)); solid(d, 0.5); lamps.push({ p: d.clone().multiplyScalar(R + 1.1), reach: 7 }) }
 
   // --- scattered plants and rocks ---
-  const keep = [[H(0, 2), 7], [H(1.5, 9), 5], [H(-1, -4.5), 4.6], [H(5.6, -2.6), 4], [H(8.6, 3.2), 3.6], [H(-9, 4), 4], [HILL, 3], [L(5.4, 9.8), 5], [L(0.5, 9.5), 2.6], [F(1.4, 9), 4], [F(-9.6, 1.5), 5.2], [P(-8, -2.4), 4], [P(6.2, 0), 5.5], [P(2, 8), 3], [L(14, 4), 2], [E(2, 0), 5], ...doors.map((q) => [q.d, 2.4])]
+  const keep = [[H(0, 2), 7], [H(1.5, 9), 5], [H(-1, -4.5), 4.6], [H(5.6, -2.6), 4], [H(8.6, 3.2), 3.6], [H(-9, 4), 4], [HILL, 3], [L(5.4, 9.8), 5], [L(0.5, 9.5), 2.6], [F(1.4, 9), 4], [F(-9.6, 1.5), 5.2], [P(-8, -2.4), 4], [P(6.2, 0), 5.5], [P(2, 8), 3], [L(14, 4), 2], [E(2, 0), 5], [ember.dir, 7.4], [I(0, 8.4), 3], ...doors.map((q) => [q.d, 2.4])]
   const free = (d, gap) => keep.every(([k, m]) => d.dot(k) < 0.98 || far(d, k) > m) && around(d).every((c) => far(d, c.d) > c.r + gap)
   const slope = (d) => { const h = height(d); return Math.max(Math.abs(height(offset(d, 0.5, 0)) - h), Math.abs(height(offset(d, 0, 0.5)) - h)) * 2 }
   const spot = () => { const u = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - u * u); return V(s * Math.cos(a), u, s * Math.sin(a)) }
@@ -258,7 +295,7 @@ export function buildWorld(scene) {
       else if (id === 'fen') { if (r() < 0.7) { S.add('willow', on(d, r() * 6, 0.05, s * 1.15), [0x9ab058, 0x82a050, 0xb0b860][Math.floor(r() * 3)]); solid(d, 0.4 * s) } }
       else if (r() < 0.55) { S.add('charred', on(d, r() * 6, 0.05, s * 1.1)); solid(d, 0.3 * s) }
       trees++
-    } else if (i % 23 === 0 && free(d, 0.5)) { const s = 0.3 + r() * r() * 1.9; if (id === 'ember') { S.add('lavarock', on(d, r() * 6, s * 0.2, s * 1.2)); if (s > 0.45) solid(d, s) } else rock(S, d, s, id === 'frost') }
+    } else if (i % 23 === 0 && free(d, 0.5)) { const s = 0.3 + r() * r() * 1.9; if (id === 'ember') { S.add('lavarock', on(d, r() * 6, s * 0.2, s * 1.2)); if (s > 0.45) solid(d, s, 0, 0, s * 1.2, { round: true }) } else rock(S, d, s, id === 'frost') }
   }
   // --- the sea floor: coral, stones, weed and shells to find when you dive ---
   { const P = [], N = [], I = [], r3 = rng(5) // weed: a clump of long wavy ribbons
