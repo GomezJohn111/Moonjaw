@@ -2,13 +2,14 @@ import './style.css'
 import * as THREE from 'three'
 import { R, V, Builder, T, angle, clamp, frame, lerp, offset, smooth } from './geo.js'
 import { U, plain } from './render.js'
-import { load, parts } from './assets.js'
+import { cousins, load, parts } from './assets.js'
 import { G, GFX, P, at, cam, canvas, flat, fresh, indoors, me, persist, rr, save, scene, step as ahead } from './core.js'
-import { LAVA, WAY, around, bodies, buildWorld, colliders, doors, fishable, footing, ground, height, level, molten, platformAt, region, regionAt, soil, specialAt, spots, watersAt } from './world.js'
+import { LAVA, WAY, around, blocked, bodies, buildWorld, colliders, doors, fishable, fragile, footing, ground, height, level, molten, platformAt, region, regionAt, soil, pools, specialAt, spots, watersAt } from './world.js'
 import { animate, bird, fishMesh, folk, holdUp, idle, mouth, person, player, react, soak, stand } from './actors.js'
 import { busyHands, routine, settle } from './routine.js'
 import { buildPrints, tread, under, updatePrints } from './prints.js'
 import { ANIMALS, BIRDS, COLLECT, DAY, EXTRAS, FEST, FISH, GEAR, ITEMS, MUT, MUTS, OPEN, PEOPLE, PIECES, POWERS, RARITY, RECIPES, RIGS, RODS, TOOLS, TOWN_PAY, bites, order, partOf, setOf } from './data.js'
+import { FURN, GIANT, GIANTS, TRIPS, SEASONS, seasonAt, seasonLeft, STAR_PRIZES, WAY_TIP, rankOf, starCount, starsOf, titleOf } from './data.js'
 import { OUTFITS, tidy } from './look.js'
 import { one } from './assets.js'
 import { esc, pics, thing, touch, ui } from './ui.js'
@@ -18,13 +19,27 @@ import { buildFlock, flock, shootDown, updateFlock, where } from './flock.js'
 import { floater, hang, ribbon } from './line.js'
 import { arrive, crowd, empty, heard, leave, muted, reshape, restyle, says, struck, updateCrowd } from './crowd.js'
 import { aimAt, fire, swing, updateShots } from './arms.js'
-import { enter, exit, keepIn, useIn } from './rooms.js'
+import { enter, exit, keepIn, refresh, useIn } from './rooms.js'
+import { cottage, decorate, furnish, house, stock, tellHouse, visit } from './home.js'
+import { buildHaven, cook, updateHaven, useSpot } from './haven.js'
+import { MADE, piece } from './made.js'
+import { ISLE, buildPlaces, caveNear, isle, isleIn, updatePlaces, usePlace } from './places.js'
+import { buildGiants, giant, giantAt, giantNear, haul, jaw, mine, setGiant, setTrip, startHaul, stopAt, atStop, trip, updateGiants, useTrip } from './giant.js'
+import { again, begun, count as lessonStep, landed as brought, lesson, met, note, quit, teaching, way } from './lesson.js'
+import { buildSeason, updateSeason } from './seasons.js'
+import { tank } from './tank.js'
 import { LORE } from './data.js'
 import { boost, boosted, fee, gain, priced, stat } from './stats.js'
 import { arc, buildFx, burst, feel, hitstop, nudge, puff, punch, updateFx } from './fx.js'
 import { give, have, hideForage, nearby, secretBodies, updateForage } from './forage.js'
 import { buildAnimals, herd, hideAnimals, pet, scatter, updateAnimals } from './animals.js'
-import { WHO, hurt, updateDangers, zones } from './danger.js'
+import { WHO, hurt, quarry, updateDangers, zones } from './danger.js'
+import { buildAdrift, floats, stopped, updateAdrift } from './adrift.js'
+import { foeSign } from './foe.js'
+import { fightStep, startFight } from './fight.js'
+import { LETTERS, hidden, landed, near as digNear, roll, spot as digSpot, unlockBox } from './haul.js'
+import { REACHES, snags } from './snags.js'
+import { cheer, hooked, rivals, updateRivals } from './rivals.js'
 import { ev, eventSpot, felt, jolt, on as happening, setEvent, shake, updateEvents, world as skyWorld } from './events.js'
 import { closer, openMap, turnTo, warmMap } from './bigmap.js'
 import { dev, order as devOrder, panel as devPanel, refused, signIn } from './dev.js'
@@ -44,10 +59,9 @@ import * as audio from './audio.js'
 const { sfx } = audio
 
 // ---------- scene ----------
-try { await load(ui.loading, [OUTFITS[save.look.outfit].id]) } catch (e) { console.error(e); ui.failed(); await new Promise(() => {}) }
-const world = buildWorld(scene); buildSplash(); buildBoats(); buildFlock(); buildWeather(); fillShoal(); buildTreasure(); buildTown(world.all); buildFx(); buildPrints(); buildAnimals()
-let behind = false
-const resize = () => { behind = false; rr.resize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 0.8 ? 64 : 50; cam.updateProjectionMatrix() }
+try { await load(ui.loading, [OUTFITS[save.look.outfit].id]); cousins(FISH) } catch (e) { console.error(e); ui.failed(); await new Promise(() => {}) }
+const world = buildWorld(scene); buildAdrift(world.all); buildSplash(); buildBoats(); buildFlock(); buildWeather(); fillShoal(); buildTreasure(); buildTown(world.all); buildHaven(world.all, () => hud()); buildPlaces(world.all); buildSeason(world.all); buildGiants(); buildFx(); buildPrints(); buildAnimals()
+const resize = () => { rr.resize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 0.8 ? 64 : 50; cam.updateProjectionMatrix() }
 addEventListener('resize', resize); resize()
 
 me.a = await player(save.look); scene.add(me.a.root)
@@ -73,19 +87,21 @@ const hunter = swimmer(); let hunt = V()
 
 // ---------- input ----------
 const keys = {}, move = { x: 0, y: 0 }; let hold = false, pressed = false, alt = false, jumpReq = 0, started = false
-const press = () => { if (!hold) pressed = true; hold = true }, release = () => { hold = false }
+const tapping = () => save.opt.tap && (G.mode === 'reel' || G.mode === 'haul'), press = () => { G.taps = (G.taps || 0) + 1; if (tapping()) { hold = !hold; if (hold) pressed = true; return } if (!hold) pressed = true; hold = true }, release = () => { if (!tapping()) hold = false }
 const busy = () => !started || G.mode === 'talk' || ui.panel || ui.chatting
-const TAKE = ['rod', ...Object.keys(TOOLS)], SLOTS = 6
-const slots = () => { const l = TAKE.filter((t) => t === 'rod' || save.tools[t]); return Array.from({ length: SLOTS }, (_, i) => l[i] || null) }, inSea = () => G.mode === 'walk' && P.swim
+// what is in the six quick places right now: tools you own, and bait and food you still have
+const SLOTS = 6, owns = (k) => k === 'rod' || !!save.tools[k] || have(k) > 0, slots = () => save.belt.map((k) => (k && owns(k) ? k : null)), inSea = () => G.mode === 'walk' && P.swim
 const panelKeys = () => ({ KeyL: 'log', KeyI: 'bag', KeyB: 'board', KeyC: 'style', KeyJ: 'today', KeyN: 'map', KeyK: 'craft', KeyU: 'skills', KeyO: dev.on ? 'dev' : null })
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea')) return
   if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); return }
   if (ui.advance && ['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); return ui.advance() }
   if (e.code === 'Tab') { e.preventDefault(); if (styling()) return; return ui.$('sheet').dataset.kind === 'board' && ui.panel ? ui.close() : started && (ui.panel ? (ui.close(), go('board')) : go('board')) }
+  if (mapping() && /^(Key[WASDQ]|Shift(Left|Right)|Space)$/.test(e.code)) { e.preventDefault(); keys[e.code] = true; if (e.code === 'Space') jumpReq = 0.12; return } // you can walk on while the map is open
   if (ui.panel) { const k = panelKeys()[e.code]; if (['Escape', 'KeyE'].includes(e.code) || (k && k === G.panel)) { e.preventDefault(); ui.close() } else if (k && G.mode === 'walk' && started) { ui.close(); go(k) } return } // the key that opened it closes it too
   if (styling()) { if (['Escape', 'KeyC'].includes(e.code)) closeStyle(); return }
-  keys[e.code] = true; ctrlAlone = e.code === 'ControlLeft' || e.code === 'ControlRight'
+  ctrlAlone = e.code === 'ControlLeft' || e.code === 'ControlRight'; if (e.ctrlKey && !ctrlAlone && started && /^(Key[ADEFGSPR]|Digit\d)$/.test(e.code)) e.preventDefault() // Ctrl held a moment too long must not bookmark or save the page: the key would then never be let go
+  keys[e.code] = true
   if (!started || e.ctrlKey && !ctrlAlone) return
   if (steering() && !ctrlAlone) grab()
   if (e.code === 'KeyR') return useForce()
@@ -103,9 +119,10 @@ addEventListener('keydown', (e) => {
   if (G.mode !== 'walk') return
   const open = e.code === 'Escape' ? 'menu' : panelKeys()[e.code]; if (open) return go(open)
   if (e.code === 'KeyG' && !P.boat && !P.swim) { P.wave = 2; sfx.hey(save.look.gender) }
-  const n = +e.code.slice(5) - 1; if (e.code.startsWith('Digit') && n >= 0 && n < SLOTS) wield(slots()[n] || 'none')
+  const n = +e.code.slice(5) - 1; if (e.code.startsWith('Digit') && n >= 0 && n < SLOTS) pickSlot(slots()[n] || 'none')
 })
 addEventListener('keyup', (e) => { keys[e.code] = false; if (ctrlAlone && e.key === 'Control' && started && !ui.panel && !ui.chatting) freeze(!frozen); if (e.key === 'Control') ctrlAlone = false; if (e.code === 'KeyT') talkKey(false); if (e.code === 'KeyE' || e.code === 'Space') release() })
+const mapping = () => ui.panel && G.panel === 'map' && ui.$('card').hidden
 const letGo = () => { talkKey(false); sink = false; for (const k in keys) keys[k] = false; release(); stick = look = null; move.x = move.y = 0; ui.stick(null) }
 addEventListener('blur', letGo)
 let stick = null, look = null, sink = false, ctrlAlone = false
@@ -114,13 +131,16 @@ let frozen = false; const locked = () => document.pointerLockElement === canvas,
 // browsers only lock the mouse after a click or an ordinary key, not Ctrl alone. Until then the cursor is hidden and the mouse still turns the view
 const steering = () => locked() || (frozen && started && !ui.panel && !ui.chatting && !ui.advance && G.mode !== 'style' && G.mode !== 'show')
 function freeze(v) { if (touch) return; frozen = v; if (v) { grab(); ui.toast('The mouse turns the view now. Press Ctrl again to get the cursor back', 3200) } else ungrab() }
-document.addEventListener('pointerlockchange', () => { if (!locked()) { look = null; if (frozen && !ui.panel && !ui.chatting && document.hasFocus()) frozen = false } })
+let quietT = 0, lastMove = 0 // browsers send one wild jump when the mouse is locked, and now and then in between: those are left out
+const calm = (e) => { const m = Math.hypot(e.movementX, e.movementY), ok = performance.now() > quietT && m < Math.max(140, lastMove * 4 + 60); lastMove = ok ? m : lastMove * 0.5; return ok }
+document.addEventListener('pointerlockchange', () => { quietT = performance.now() + 140; lastMove = 0; if (!locked()) { look = null; if (frozen && !ui.panel && !ui.chatting && document.hasFocus()) frozen = false } })
 const turnView = (dx, dy, raw) => {
-  if (!raw && G.mode !== 'style') { dx *= save.sens; dy *= save.sens } if (G.spy) { const k = Math.tan(cam.fov * Math.PI / 360) * 0.55; dx *= k; dy *= k * 1.5 }
+  if (G.mode === 'reel' && hold && G.fight) { if (!raw) G.fight.drag = clamp((G.fight.drag || 0) + dx / 70, -1, 1); return } // while you reel, pulling sideways steers the fish
+  if (!raw && G.mode !== 'style') { dx *= save.sens; dy *= save.sens * save.opt.upDown * (save.opt.flip ? -1 : 1) } if (G.spy) { const k = Math.tan(cam.fov * Math.PI / 360) * 0.55; dx *= k; dy *= k * 1.5 }
   if (G.mode === 'aim') { camF.applyAxisAngle(P.dir, -dx * 0.0035); aimUp = clamp(aimUp - dy * 0.003, -1.3, 1.45) }
   else if (G.mode === 'style') P.face.applyAxisAngle(P.dir, dx * 0.012)
   else if (G.mode === 'charge') { camF.applyAxisAngle(P.dir, -dx * 0.005); P.face.applyAxisAngle(P.dir, -dx * 0.005) } // aiming the cast
-  else { if (G.fishing() && !G.free) { G.free = true; pitch = 0.5 } camF.applyAxisAngle(P.dir, -dx * 0.006); pitch = clamp(pitch + dy * 0.004, -1.5, 1.5); if (save.lock) lookT = 1.2 }
+  else { if (G.fishing() && !G.free) { G.free = true; G.wasPitch ??= pitch; pitch = 0.5 } camF.applyAxisAngle(P.dir, -dx * 0.006); pitch = clamp(pitch + dy * 0.004, -1.5, 1.5); if (save.lock) lookT = 1.2 }
 }
 let lookT = 0, tapped = null
 canvas.addEventListener('pointerdown', (e) => {
@@ -130,24 +150,24 @@ canvas.addEventListener('pointerdown', (e) => {
   tapped = { x: e.clientX, y: e.clientY }; if (G.spy && e.pointerType !== 'mouse') { pinch.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; look ??= { id: e.pointerId, x: e.clientX, y: e.clientY }; return }
   if (e.pointerType === 'mouse' && steering() && G.mode !== 'style') { grab(); if (e.button === 0) { press(); G.byMouse = G.mode === 'walk' && save.item !== 'rod' } return }
   if (G.mode === 'style') { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return }
-  if (e.pointerType === 'mouse') { if (G.fishing()) { if (e.button === 0 && (G.mode === 'bite' || G.mode === 'reel')) press(); look = { id: e.pointerId, x: e.clientX, y: e.clientY } } else if (e.button === 0 && !P.swim && save.item !== 'none' && G.mode === 'walk' && save.item !== 'rod' && !P.room) { press(); G.byMouse = true; look = { id: e.pointerId, x: e.clientX, y: e.clientY } } else look = { id: e.pointerId, x: e.clientX, y: e.clientY } }
-  else if (G.mode === 'reel' && e.clientX >= innerWidth * 0.4) { press(); look = { id: e.pointerId, x: e.clientX, y: e.clientY } }
+  if (e.pointerType === 'mouse') { if (G.fishing()) { if (e.button === 0 && ['bite', 'reel', 'haul'].includes(G.mode)) press(); look = { id: e.pointerId, x: e.clientX, y: e.clientY } } else if (e.button === 0 && !P.swim && save.item !== 'none' && G.mode === 'walk' && save.item !== 'rod' && !P.room) { press(); G.byMouse = true; look = { id: e.pointerId, x: e.clientX, y: e.clientY } } else look = { id: e.pointerId, x: e.clientX, y: e.clientY } }
+  else if ((G.mode === 'reel' || G.mode === 'haul') && e.clientX >= innerWidth * 0.4) { press(); look = { id: e.pointerId, x: e.clientX, y: e.clientY } }
   else if (!stick && e.clientX < innerWidth * 0.5) { stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; ui.stick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }) }
   else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY }
 })
 const pinch = new Map(); let gap = 0 // two fingers on the telescope
 addEventListener('pointermove', (e) => {
   if (G.spy && pinch.has(e.pointerId)) { pinch.set(e.pointerId, [e.clientX, e.clientY]); if (pinch.size > 1) { const [a, b] = [...pinch.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) lens(gap / g); gap = g; if (look?.id === e.pointerId) { look.x = e.clientX; look.y = e.clientY } return } }
-  if (steering() && e.pointerType === 'mouse') { if (!busy() || G.mode === 'aim') turnView(e.movementX, e.movementY); return }
+  if (steering() && e.pointerType === 'mouse') { if (calm(e) && (!busy() || G.mode === 'aim')) turnView(e.movementX, e.movementY); return }
   if (stick?.id === e.pointerId) { let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const l = Math.hypot(dx, dy), k = l > 46 ? 46 / l : 1; dx *= k; dy *= k; move.x = dx / 46; move.y = -dy / 46; ui.stick({ x: stick.x, y: stick.y, dx, dy }) }
   if (look?.id === e.pointerId) { turnView(e.clientX - look.x, e.clientY - look.y); look.x = e.clientX; look.y = e.clientY }
-  else if (G.mode === 'aim' && e.pointerType === 'mouse' && !G.byMouse) turnView(e.movementX, e.movementY)
+  else if (G.mode === 'aim' && e.pointerType === 'mouse' && !G.byMouse && calm(e)) turnView(e.movementX, e.movementY)
 })
 const up = (e) => {
   pinch.delete(e.pointerId); gap = 0; if (look && G.spy && look.id === e.pointerId && pinch.size) { const [id, [x, y]] = [...pinch][0]; look = { id, x, y }; return }
   if (G.mode === 'style' && tapped && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 6) { const y0 = at(P.dir, P.h).project(cam).y, y1 = at(P.dir, P.h + 2).project(cam).y, y = ((1 - (e.clientY / innerHeight) * 2) - y0) / (y1 - y0) * 2; if (y > -0.1 && y < 2.4 && Math.abs(e.clientX / innerWidth - 0.5 - at(P.dir, P.h + 1).project(cam).x / 2) * cam.aspect < 0.25) tapBody(y) }
   if (G.mode === 'wait' && e.type === 'pointerup' && e.target === canvas && tapped && e.button === 0 && e.pointerType === 'mouse' && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 5) pressed = true // a click, not a drag: reel in
-  if (stick?.id === e.pointerId) { stick = null; move.x = move.y = 0; ui.stick(null) } if (look?.id === e.pointerId) look = null; if ((e.pointerType === 'mouse' && !keys.KeyE) || (e.target === canvas && G.mode === 'reel')) release(); if (!hold) G.byMouse = false
+  if (stick?.id === e.pointerId) { stick = null; move.x = move.y = 0; ui.stick(null) } if (look?.id === e.pointerId) look = null; if ((e.pointerType === 'mouse' && !keys.KeyE) || (e.target === canvas && (G.mode === 'reel' || G.mode === 'haul'))) release(); if (!hold) G.byMouse = false
 }
 addEventListener('pointerup', up); addEventListener('pointercancel', up)
 // the telescope: G.lens is how wide it sees, in degrees. The narrower, the closer things look
@@ -165,16 +185,16 @@ function firstPerson(v) { if (v === save.first) return; save.first = v; persist(
 // bait: X takes the next one you have
 const baits = () => Object.keys(ITEMS).filter((k) => ITEMS[k].bait && have(k) > 0)
 function setBait(k) { save.bait = k; persist(); hud(); ui.toast(k ? `${ITEMS[k].name} on the hook. ${ITEMS[k].does}` : 'No bait on the hook', 2200) }
-function nextBait() { const l = ['', ...baits()]; if (l.length < 2) return ui.toast('You have no bait. Look for worms on the ground, buy some, or craft it', 3200); sfx.ui(); setBait(l[(l.indexOf(save.bait) + 1) % l.length]) }
+function nextBait() { const l = ['', ...baits()]; if (l.length < 2) return ui.toast('You have no bait. Buy some at a shop, or make it under Craft', 3200); sfx.ui(); setBait(l[(l.indexOf(save.bait) + 1) % l.length]) }
 ui.$('bait').onclick = nextBait; ui.$('pow').onclick = () => useForce(); ui.$('map').onclick = () => go('map')
-ui.$('quest').onclick = () => go('today'); ui.$('fest').onclick = () => { G.pin = 'fest'; hud() }; ui.$('bmenu').onclick = () => go('menu'); ui.$('bbag').onclick = () => go('bag'); ui.$('bchat').onclick = () => (ui.chatting ? ui.chat(false) : openChat())
+ui.$('quest').onclick = () => go('today'); ui.$('fest').onclick = () => { G.pin = 'fest'; hud() }; ui.$('bmenu').onclick = () => go('menu'); ui.$('rank').onclick = () => go('skills'); ui.$('bbag').onclick = () => go('bag'); ui.$('bchat').onclick = () => (ui.chatting ? ui.chat(false) : openChat())
 // voice: the microphone button starts it, then turns your microphone on and off; holding T talks only while held
 const voiceIcon = () => { const b = ui.$('bvoice'), on = voice.on && !voice.quiet; b.innerHTML = on ? ui.ico.mic : ui.ico.mute; b.classList.toggle('live', on); b.title = voice.on ? 'Click to turn your microphone on or off. Hold T to talk' : 'Voice chat with players near you'; b.setAttribute('aria-label', on ? 'Microphone on' : 'Microphone off') }
 let asking = false
 async function startVoice(quiet) { if (asking || voice.on) return voice.on; asking = true; const why = await voiceOn(); asking = false; if (why) ui.toast(why, 4500); else { hush(!!quiet); ui.toast(quiet ? 'Voice is on. Hold T while you talk' : 'Your microphone is on. Players near you can hear you', 3600) } voiceIcon(); return voice.on }
 ui.$('bvoice').onclick = () => { if (!voice.on) return startVoice(false); hush(!voice.quiet); voiceIcon() }
 let talking = false; async function talkKey(on) { if (on === talking) return; talking = on; if (!voice.on) { if (on) await startVoice(true); if (!voice.on) return } if (on || talked) { talked = on; hush(!talking); voiceIcon() } } let talked = false
-audio.setMuted(save.muted); voiceIcon()
+audio.setMuted(save.muted); voiceIcon(); setTimeout(() => finer(), 0)
 
 // ---------- chat ----------
 function openChat() { if (!started || G.mode === 'title') return; if (!save.chat) { save.chat = true; ui.$('chat').hidden = false } letGo(); ui.chat(true) }
@@ -184,10 +204,11 @@ ui.$('say').firstElementChild.onkeydown = (e) => { e.stopPropagation(); if (e.ke
 ui.$('say').addEventListener('focusout', (e) => { if (!ui.$('say').contains(e.relatedTarget)) setTimeout(() => { if (ui.chatting && !ui.$('say').contains(document.activeElement) && document.hasFocus()) ui.chat(false) }, 0) })
 
 // ---------- the shared world ----------
+const others = () => [...crowd.keys()].filter((id) => id > 0).length // people, without the ones who come for a contest
 const nameOf = (id) => (id === net.id ? 'You' : crowd.get(id)?.name || 'Someone')
 let scores = null, tellBirds = 0
 Object.assign(net.on, {
-  welcome(m) { empty(); for (const q of m.players) arrive(q); m.boats.forEach((b, i) => { if (b[0] || boats[i] !== P.last) setBoat(i, b, true); else boats[i].seats = b[2] }); m.birds.forEach((t, i) => { if (flock[i]) flock[i].back = t }); P.hp = 100; G.town = m.town; unlock(m.town?.n || 0); G.fest = m.fest; festCall = ''; dev.on = P.safe = false; G.power1 = null; P.fly = false; P.frozen = 0; me.a.form(''); world2(m.world || { grav: 1, wx: null }); setEvent(m.event, true); if (P.boat) leaveBoat(true); if (m.name !== save.name && net.online) ui.line('', `You are ${m.name} here`, 'news') },
+  welcome(m) { empty(); if (P.room?.def.mine) P.room.id = `own${m.id}`; else if (P.room?.id.startsWith('own')) goOut(); G.visit = 0; setTimeout(tellHouse, 0); for (const q of m.players) arrive(q); m.boats.forEach((b, i) => { if (b[0] || boats[i] !== P.last) setBoat(i, b, true); else boats[i].seats = b[2] }); m.birds.forEach((t, i) => { if (flock[i]) flock[i].back = t }); P.hp = 100; G.town = m.town; unlock(m.town?.n || 0); G.fest = m.fest; giant.g = null; trip.t = null; if (m.giant) setGiant(m.giant); if (m.trip) setTrip(m.trip); festCall = ''; dev.on = P.safe = false; G.power1 = null; P.fly = false; P.frozen = 0; me.a.form(''); world2(m.world || { grav: 1, wx: null }); setEvent(m.event, true); rivals(m.fest); if (P.boat) leaveBoat(true); if (m.name !== save.name && net.online) ui.line('', `You are ${m.name} here`, 'news') },
   join(m) { arrive(m); ui.line('', `${m.n} arrived`, 'news') }, left(m) { const q = crowd.get(m.id); if (q) ui.line('', `${q.name} left`, 'news'); leave(m.id) },
   s(m) { for (const p of m.p) if (p[0] !== net.id) heard(p); for (const [i, d, f, v] of m.b) { const b = boats[i]; if (!(P.boat === b && P.seat === 0)) { b.to = { dir: V(...d), face: V(...f) }; if (v != null) b.v = v } } },
   look(m) { if (m.id !== net.id) restyle(m.id, m.l, m.n); else net.name = m.n },
@@ -197,20 +218,29 @@ Object.assign(net.on, {
   dev(m) { if (m.no) return refused(m.no); if (m.on) { ui.banner('DEV HAS ARRIVED', m.n, 'dev', 5200); ui.line('', `${m.n} has turned Dev Mode on`, 'news'); sfx.dev(); jolt(0.5) } else ui.line('', `${m.n} has turned Dev Mode off`, 'news'); if (m.id === net.id) { dev.on = P.safe = m.on; if (m.on) { if (ui.panel) ui.close(); setTimeout(() => { if (dev.on && !ui.panel) go('dev') }, 5000) } else { P.fly = false; dev.form = ''; if (P.h > ground(P.dir).h + 1) P.air = true } } else { const q = crowd.get(m.id); if (q) { q.dev = m.on; q.el.classList.toggle('dev', m.on) } } },
   form(m) { if (m.id === net.id) { me.a.form(m.z); dev.form = m.z; sfx.magic(); burst(at(P.dir, P.h + 1), P.dir, 26, { pow: 4, s: 0.14, c: 0xffe9a0 }) } else reshape(m.id, m.z) }, power(m) { if (m.id !== net.id) { const q = crowd.get(m.id); if (q) q.power = m.w; return } G.power1 = m.w ? { id: m.w } : null; if (m.w) { sfx.magic(); ui.banner(`You have the power of ${POWERS[m.w].name.toLowerCase()}`, touch ? 'Press the coloured button to use it' : 'Press R to use it', 'good', 3600) } },
   boost(m) { boost(m.k, m.x, m.s); if (m.x) { sfx.magic(); ui.toast(`You feel ${{ speed: 'very fast', luck: 'very lucky', power: 'very strong', breath: 'full of air' }[m.k] || 'different'}`, 3000) } }, gift(m) { save.coins += m.coins; sfx.coin(); ui.toast(`A gift: ${m.coins} coins`, 3000); persist(); hud() },
+  giant(m) { const r = setGiant(m); if (m.k) return; if (G.mode === 'haul') G.stop(); if (r?.mine) { const c = 120 + 20 * Math.min(6, r.n) + (r.trip ? 100 : 0); (save.giants ??= {})[r.k] = (save.giants[r.k] || 0) + 1; save.coins += c; give('starpiece', r.first ? 3 : 1); learn(45); gain('power', 30); sfx.win(true); sfx.hoot(save.look.gender); burst(at(P.dir, P.h + 1.8), P.dir, 40, { pow: 5, c: 0xffe08a }); ui.banner(`${GIANTS[r.k].name} is in!`, `Landed by ${r.who}. You pat its nose and let it swim home. ${c} coins`, 'good', 6500); persist(); hud() } else if (r?.lost && P.hauled) ui.toast('It swam off. It will be back, and so will you', 3600); P.hauled = false },
+  trip(m) { const r = setTrip(m); if (r?.done) { save.trips = (save.trips || 0) + 1; save.coins += 100; persist() } hud() },
   pull(m) { if (G.mode === 'down') return; G.stop(); if (P.boat) leaveBoat(true); put(offset(V(...m.d), 1.6, 0)); camera(0, true); burst(at(P.dir, P.h + 1), P.dir, 20, { pow: 4 }) }, throw(m) { if (P.room || ['down', 'drown'].includes(G.mode)) return; G.stop(); if (P.boat) leaveBoat(true); P.swim = P.under = false; P.air = true; P.vy = m.v; sfx.jump() },
   froze(m) { if (m.id === net.id) { P.frozen = G.t + m.s; G.stop(); ui.toast('Frozen!') } else { const q = crowd.get(m.id); if (q) q.frozen = G.t + m.s } }, mend(m) { const q = m.id === net.id ? P.mid : crowd.get(m.id)?.mid; if (q) burst(q, q.clone().normalize(), 30, { pow: 6, c: 0xffe9b0, s: 0.16 }) }, banner(m) { ui.banner(m.x, '', 'dev', 6000); ui.line('', m.x, 'news'); sfx.win(true) }, clock(m) { const skew = m.clock - Date.now() / 1000; net.now = () => Date.now() / 1000 + skew }, kick() { net.kicked = true; ui.toast('You were sent off the server. You are playing alone now', 6000) },
   hp(m) { if (m.id !== net.id) { const q = crowd.get(m.id); if (q) { if (m.hp < q.hp) struck(q, crowd.get(m.by)?.dir || (m.by === net.id ? P.dir : null), clamp((q.hp - m.hp) / 22, 0.5, 1.4)); q.hp = m.hp } return } if (m.hp < P.hp) { const blow = clamp((P.hp - m.hp) / 22, 0.4, 1.4); hitstop(0.05 + 0.03 * blow); nudge(0.6 * blow); punch(-2.2 * blow); sfx.whack(0.45 * blow); const from = crowd.get(m.by)?.dir || G.blow, k = clamp((P.hp - m.hp) / 22, 0.5, 1.5); G.blow = null; react(me.a, 'hit', k, from, P.face, P.dir); if (from && !P.boat) { const v = P.dir.clone().sub(from); if (v.lengthSq() > 1e-9) P.vel.addScaledVector(flat(v, P.dir), 3.6 * k) } jolt(0.12 * k); ui.hurt(); sfx.hurt(); if (touch) navigator.vibrate?.(80) } P.hp = m.hp },
   ko(m) { const hit = crowd.get(m.id); if (hit) { hit.hp = 0; hit.mode = 'down' } sfx.ko(); ui.line('', m.id === net.id ? `${m.by ? nameOf(m.by) : WHO[m.w] || 'Something'} knocked you out` : `${m.by ? nameOf(m.by) : WHO[m.w] || 'Something'} knocked out ${nameOf(m.id)}`, 'news'); if (m.id === net.id) { if (ui.panel) ui.close(); if (styling()) closeStyle(); if (ui.chatting) ui.chat(false); ui.dim(false); G.stop(); if (P.boat) leaveBoat(true); P.vel.set(0, 0, 0); G.mode = 'down'; ui.toast('Knocked out. You will wake up at the quay', 3200) } },
   up(m) { const q = crowd.get(m.id); if (q) q.hp = 100; if (m.id === net.id) { P.hp = 100; fade(() => { G.mode = 'walk'; put(START); step(1 / 60); camera(0, true) }); ui.toast('Nobody can hurt you for a few seconds') } },
   boat(m) { setBoat(m.i, m.b); const b = boats[m.i], s = b.seats.indexOf(net.id); if (s >= 0) { if (P.boat !== b) { P.hop = { p: at(P.dir, P.h), k: 0 }; sfx.jump(); P.boat = P.last = b; reset(); camF.copy(b.face); if (s === 0) b.to = null; ui.toast(s ? 'You are along for the ride' : touch ? 'Steer with your left thumb' : 'W and S to row, A and D to steer') } P.seat = s } else if (P.boat === b) leaveBoat(true) },
+  door(m) { const q = crowd.get(m.id); if (q) q.open = !!m.o },
+  house(m) { // somebody's house: you asked to come in, or you are inside and it changed
+    const inside = P.room?.id === `own${m.id}` && !P.room.def.mine, asked = G.visit === m.id; if (m.no) { if (inside) { goOut(); ui.toast(m.gone ? `${m.n} has gone, so the house is locked up` : `${m.n} has closed the door for now`, 3800) } else if (asked) { G.visit = 0; ui.toast(`${m.n} is not letting anyone in right now`, 3000) } return }
+    if (inside) return refresh(P.room, cottage(m.h, m.n)); if (asked) { G.visit = 0; if (G.door && G.mode === 'walk' && !P.room) goIn(G.door, cottage(m.h, m.n), `own${m.id}`) }
+  },
   shot(m) { const o = V(...m.o); if (o.distanceTo(at(P.dir)) < 110 && !P.room) fire(m.w, o, V(...m.v), false) },
   bird(m) { const b = flock[m.i]; if (!b) return; shootDown(m.i, m.back, G.now); if (m.by === net.id) bagBird(b.kind) },
+  quest(m) { const n = npcs.find((q) => q.id === m.q); if (m.id !== net.id && n?.quest) ui.line('', `${m.n} ${m.s === 'on' ? 'is helping' : 'has helped'} ${n.name}: ${n.quest.title}`, 'news') },
   news(m) { const f = FISH.find((q) => q.id === m.f); if (m.id !== net.id) ui.line(m.n, `landed ${m.m ? `a ${MUTS[m.m].name.toLowerCase()} ` : ''}${f.name}, ${m.cm} cm`, 'news') }, scores(m) { scores = m; const e = ui.$('sheet'); if (!e.hidden && e.dataset.kind === 'board') ui.board(m, e.querySelector('nav .on').dataset.t, net.online) },
   fest(m) {
-    const was = G.fest?.s, name = region[m.at]?.name; G.fest = m; if (m.s === 'soon' && was !== 'soon') { ui.line('', `Fishing contest at ${name} in one minute`, 'news'); ui.toast('A fishing contest starts in one minute', 4200); sfx.bite() }
+    const was = G.fest?.s, name = region[m.at]?.name; G.fest = m; if (m.s === 'end') cheer(); else rivals(m); if (m.s === 'soon' && was !== 'soon') { ui.line('', `${seasonAt().fest}: a fishing contest at ${name} in one minute`, 'news'); ui.toast(`${seasonAt().fest} starts in one minute`, 4200); sfx.bite() }
     if (m.s === 'on' && was !== 'on') { ui.line('', `The contest at ${name} has started`, 'news'); ui.toast('The contest has started!', 3600); sfx.win(false) }
-    if (m.s === 'end') { const r = m.me?.r, won = r ? FEST.prize[r - 1] || FEST.rest : 0, top = m.top[0]; G.festGone = net.now() + 12; if (G.pin === 'fest') G.pin = null; if (won) { save.coins += won; if (r === 1) save.wins++; sfx.win(r < 4); ui.toast(r === 1 ? `You won the contest! ${won} coins` : `You came ${ORD(r)} in the contest. ${won} coins`, 6000); persist(); hud() } else ui.toast(top ? `The contest is over. ${top.n} won with ${top.cm} cm` : 'The contest is over', 4000); if (top) ui.line('', `${top.id === net.id ? net.name : top.n} won the contest with ${top.cm} cm`, 'news') }
+    if (m.s === 'end') { const r = m.me?.r, won = r ? FEST.prize[r - 1] || FEST.rest : 0, top = m.top[0]; G.festGone = net.now() + 12; if (G.pin === 'fest') G.pin = null; if (won) { save.coins += won; const extra = r === 1 && Object.keys(FURN).find((k) => FURN[k].season === seasonAt().id && !save.furn?.[k]); if (extra) (save.furn ??= {})[extra] = 1; if (r === 1) save.wins++; sfx.win(r < 4); ui.toast(r === 1 ? `You won ${seasonAt().fest}! ${won} coins${extra ? `, and a ${FURN[extra].name.toLowerCase()} for your house` : ''}` : `You came ${ORD(r)} in the contest. ${won} coins`, 6000); persist(); hud() } else ui.toast(top ? `The contest is over. ${top.n} won with ${top.cm} cm` : 'The contest is over', 4000); if (top) ui.line('', `${top.id === net.id ? net.name : top.n} won the contest with ${top.cm} cm`, 'news') }
   },
+  rival: hooked,
   town(m) {
     G.town = { n: m.n, got: m.got, need: m.need }; if (m.done == null) return; const o = order(m.done); unlock(m.n); save.coins += TOWN_PAY; sfx.win(true); ui.line('', `The town order is filled: ${o.name}`, 'news'); ui.toast(`The town order is filled! ${o.gives}, and ${TOWN_PAY} coins for you`, 6500); boom(m.n * 77 + 5); persist(); hud()
   },
@@ -228,15 +258,23 @@ function put(d) { if (P.room) leaveRoom(); P.dir.copy(d); P.h = ground(d).h; res
 
 // ---------- quests ----------
 const Q = (id) => (save.quests[id] ??= { s: 'new', n: 0 }), questers = npcs.filter((n) => n.quest), tracked = () => questers.find((n) => Q(n.id).s !== 'done')
+let teachT = 0
+const skip = () => { quit(); persist(); hud(); ui.toast('Fine by me. You can start it again from the menu', 3200) }
+function teach(now) { // keeps the note under the map in step with what you are doing
+  if (!now && G.t - teachT < 0.12) return; teachT = G.t; const on = lesson.on && started && !mine(); ui.lesson(on && lessonStep(), skip, G.mode === 'show' || G.mode === 'talk'); if (on) ui.quest(...note(!P.air && G.mode === 'walk' && !P.boat && !P.swim && water().canFish, bagFull()))
+}
+function taught(ok) { // one step done
+  if (!ok) return; sfx.pick(); persist(); hud(); if (lesson.on) return; const once = !save.taught; if (once) { save.taught = 1; save.coins += 30; give('worm', 5) } sfx.win(true); persist(); hud(); setTimeout(() => { ui.banner('That is all you need', once ? 'Thirty coins and five worms to start you off. The rest is up to you' : 'You have done this before, and it shows', 'good', 5600); hud() }, 300)
+}
 function hud() {
-  if (save.bait && !have(save.bait)) save.bait = ''; ui.bait(save.bait, have(save.bait), save.item === 'rod'); ui.coins(save.coins); ui.bag(save.bag.length, bagSize(save.gear)); ui.belt(slots().map((id) => id && { id, name: TOOLS[id]?.name || 'Fishing rod' }), save.item, wield); const n = tracked()
+  if (save.bait && !have(save.bait)) save.bait = ''; ui.bait(save.bait, have(save.bait), save.item === 'rod'); ui.coins(save.coins); ui.bag(save.bag.length, bagSize(save.gear)); ui.belt(slots().map((id) => id && (ITEMS[id] ? { id, name: ITEMS[id].name, n: have(id) } : { id, name: TOOLS[id]?.name || 'Fishing rod' })), save.item, save.bait, pickSlot); const n = tracked()
   if (n) { const q = Q(n.id); ui.quest(q.s === 'new' ? `Meet ${n.name}` : q.s === 'ready' ? `Back to ${n.name}` : n.quest.title, q.s === 'new' ? region[n.region].name : q.s === 'ready' ? 'Hand over the catch' : n.quest.task + (n.quest.count > 1 ? `, ${q.n} of ${n.quest.count}` : '')) }
   else if (!save.legend) ui.quest('Word at the quay', 'Marlow wants to see you')
   else if (!save.log.moonjaw) ui.quest('Old Moonjaw', 'Fish Pelican Quay by night')
   else if (jobs().some(isReady)) { const j = jobs().find(isReady); ui.quest(`Back to ${j.name}`, j.title) }
   else { const c = FISH.filter((f) => save.log[f.id]).length; ui.quest(c === FISH.length ? 'Every fish found' : 'Fill the catch log', `${c} of ${FISH.length} kinds caught`) }
   for (const m of npcs) m.mark.visible = jobs().some((j) => j.who === m.id && isReady(j)) || (m.quest ? Q(m.id).s === 'ready' || (Q(m.id).s === 'new' && m === n) : !!m.legend && !n && !save.legend)
-  const pin = pinned(); if (pin) ui.quest(pin.title, pin.task)
+  const pin = pinned(); if (pin) ui.quest(pin.title, pin.task); teach(true); if (mine()) ui.quest(TRIPS[trip.t.r].name, trip.t.at === 2 ? 'Pull in the giant' : `${['First', 'Second'][trip.t.at]} stop: ${trip.t.got} of ${trip.t.need} fish`)
 }
 // something from the notice board you asked the arrow to show: 'gold', 'fest', 'town' or a daily request by number
 function pinned() {
@@ -257,37 +295,67 @@ function goal() {
   if (Math.abs(b - a) > 1) d = STOPS[CHAIN[a + Math.sign(b - a)]]
   const crossing = (a === 0 && b > 0) || (a > 0 && b === 0 && a === 1); return crossing && angle(P.dir, d) > angle(WAY, d) - 0.02 && angle(P.dir, WAY) * R > 5 ? WAY : d
 }
-function target() { const pin = pinned(); if (pin) return pin.d; const n = tracked(); if (n) { const q = Q(n.id); if (q.s === 'on') return n.quest.need === 'any' ? offset(region.harbor.dir, 1.5, 20) : region[n.region].dir; return n.dir } if (!save.legend) return npcs[0].dir; if (!save.log.moonjaw) return offset(region.harbor.dir, 1.5, 22); const j = jobs().find(isReady); return j ? npcs.find((q) => q.id === j.who).dir : null }
+function target() { if (mine()) return stopAt(); if (lesson.on) return way(npcs); const pin = pinned(); if (pin) return pin.d; const n = tracked(); if (n) { const q = Q(n.id); if (q.s === 'on') return n.quest.need === 'any' ? offset(region.harbor.dir, 1.5, 20) : region[n.region].dir; return n.dir } if (!save.legend) return npcs[0].dir; if (!save.log.moonjaw) return offset(region.harbor.dir, 1.5, 22); const j = jobs().find(isReady); return j ? npcs.find((q) => q.id === j.who).dir : null }
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th')
 function tally(e) { const l = count(e); for (const j of l) setTimeout(() => ui.toast(`Today's request is done. Go and see ${j.name}`, 3800), 900); if (l.length) sfx.coin() }
 // finished every fish of one place? Returns the prizes you have just earned
 function finish() { const out = []; for (const id in COLLECT) if (!save.sets[id] && setOf(id).every((f) => save.log[f.id])) { save.sets[id] = 1; out.push({ over: 'Collection complete', name: COLLECT[id].name, note: `You have caught every fish of ${id === 'open' ? OPEN.name : region[id].name}. This is yours now. Find it under ${COLLECT[id].where}.`, pic: id === 'fen' ? 't_frog' : null }) } return out }
 function prizes(l, done) { if (!l.length) return done(); pause(() => { sfx.win(true); ui.prize(l[0], () => prizes(l.slice(1), done)) }) }
-function caught(f) { for (const n of questers) { const q = Q(n.id); if (q.s === 'on' && (n.quest.need === 'any' || n.quest.need === f.id)) { q.n++; if (q.n >= n.quest.count) { q.s = 'ready'; setTimeout(() => ui.toast(`${n.name} will want to see this`), 300) } } } }
+function caught(f) { for (const n of questers) { const q = Q(n.id); if (q.s === 'on' && (n.quest.need === 'any' || n.quest.need === f.id)) { q.n++; if (q.n >= n.quest.count) { q.s = 'ready'; setTimeout(() => ui.toast(`${n.name} will want to see this`), 300); told2(`${n.quest.title}: you have it. Go back to ${n.name}`) } } } }
 
 // ---------- game ----------
 // modes: title | walk | talk | style | charge | fly | wait | bite | reel | show | aim | swing | down | drown | ashore
-G.fishing = () => ['charge', 'fly', 'wait', 'bite', 'reel'].includes(G.mode)
-G.stop = () => { document.body.classList.remove('aiming'); ungrab(); G.mode = 'walk'; hold = false; G.free = false; bob.visible = line.visible = false; hunter.show(false); ui.power(null); ui.fight(null); ui.bang(null); ui.aim(false); U.uBob.value.w = 0; camK = 0.25 }
+G.fishing = () => ['charge', 'fly', 'wait', 'bite', 'reel', 'haul'].includes(G.mode)
+G.stop = () => { if (G.mode === 'aim') pitch = clamp(save.first ? -aimUp : 0.35 - aimUp, -1.5, 1.5); if (G.wasPitch != null) { pitch = G.wasPitch; G.wasPitch = null } document.body.classList.remove('aiming'); ungrab(); G.mode = 'walk'; hold = false; G.free = false; bob.visible = line.visible = false; hunter.show(false); ui.power(null); ui.fight(null); ui.bang(null); ui.aim(false); U.uBob.value.w = 0; camK = 0.25 }
+function pickSlot(id) { if (!ITEMS[id]) return wield(id); if (G.mode !== 'walk') return; if (ITEMS[id].bait) { sfx.ui(); setBait(save.bait === id ? '' : id) } else { useItem(id); persist(); hud() } }
 function wield(id) { if (G.mode !== 'walk' || (id !== 'rod' && id !== 'none' && !save.tools[id])) return; save.item = id; me.a.take(id); sfx.ui(); persist(); hud() }
 const pause = (f) => { G.mode = 'talk'; P.vel.set(0, 0, 0); P.speed = 0; letGo(); f() }, resume = () => { if (G.mode === 'talk') { G.mode = 'walk'; camK = 0.1 } }
-const state = () => ({ far: zoom < 6 ? 5 : zoom < 8.6 ? 7 : 10, gfx: save.gfx, today: page().paid.filter(Boolean).length, online: net.online, players: crowd.size, name: net.name || save.name, lock: save.lock, muted: save.muted, chat: save.chat, voice: voice.on, first: save.first, sens: save.sens, dev: dev.on })
+// a way out of anything: here = the nearest free spot, home = the quay
+function unstick(home) {
+  if (ui.panel) ui.close(); if (styling()) closeStyle(); if (ui.chatting) ui.chat(false); if (['down', 'drown', 'title'].includes(G.mode)) return
+  if (showFish) { showFish.drop(); showFish = null; G.shown = null } if (G.spy) spy(false); G.stop(); letGo(); G.who = G.view = null; frozen = false; ungrab(); if (P.boat) leaveBoat(true), net.send({ t: 'ashore' }); P.fly = false; P.frozen = 0; pitch = save.first ? 0.05 : 0.27; going = false; ui.dim(false); ui.$('hurt').classList.remove('black')
+  if (P.room) leaveRoom(); let d = START; if (!home) { const far = P.shore && angle(P.shore, P.dir) * R < 40 ? P.shore : START; d = null; for (let m = 0.8; m < 14 && !d; m += 0.8) for (let i = 0; i < 16 && !d; i++) { const q = offset(P.dir, Math.cos(i * 0.393) * m, Math.sin(i * 0.393) * m), g = ground(q); if (g.h > 0.1 && g.h < 9 && !blocked(q, V(0, 0, 0), 0.3) && !molten(q)) d = q } d ??= far }
+  put(d); step(1 / 60); camera(0, true); ui.toast(home ? 'Back at Pelican Quay' : 'There. You can move again', 3000)
+}
+// nothing on screen, yet the game still waits for something to be closed: carry on. This should never happen, but nobody should have to reload
+let lone = 0
+function watch(dt) {
+  const stuck = (['talk', 'show'].includes(G.mode) && !ui.panel && !ui.advance) || (G.mode === 'style' && !styling()); lone = stuck || G.mode === 'down' ? lone + dt : 0
+  if (stuck && lone > 1) { lone = 0; if (showFish) { showFish.drop(); showFish = null; G.shown = null } G.stop(); G.who = G.view = null; letGo(); document.body.classList.remove('styling') }
+  if (G.mode === 'down' && lone > 9) { lone = 0; P.hp = 100; G.mode = 'walk'; put(START) }
+}
+// your level as an angler goes up with everything you do
+function rise() { const r = rankOf(save.xp); if (save.ranked == null) { save.ranked = 1; save.rank = r.lv; persist() } ui.rank(r); if (r.lv <= save.rank) return; const n = 20 + r.lv * 10; save.rank = r.lv; save.coins += n; sfx.win(false); ui.toast(`Level ${r.lv}! ${(r.lv - 1) % 3 ? '' : `You are now called: ${titleOf(r.lv)}. `}${n} coins for you`, 4200); persist(); hud() }
+const learn = (n) => (save.xp.catch = +((save.xp.catch || 0) + n).toFixed(1)) // counts for your level only, not for a skill
+// a line in the chat, so that you can read it again later
+const told2 = (x) => ui.line('', x, 'quest')
+const bagFull = () => save.bag.length >= bagSize(save.gear)
+const state = () => ({ far: zoom < 6 ? 5 : zoom < 8.6 ? 7 : 10, gfx: save.gfx, today: page().paid.filter(Boolean).length, online: net.online, players: others(), name: net.name || save.name, lock: save.lock, muted: save.muted, chat: save.chat, voice: voice.on, first: save.first, sens: save.sens, dev: dev.on, level: save.gfx.level, ...Object.fromEntries(Object.entries(save.opt).map(([k, v]) => [`o_${k}`, v])) })
+function finer() { const o = save.opt; audio.loud(o); const r = document.documentElement; r.style.setProperty('--zoom', o.size); document.body.classList.toggle('nohints', !o.hints); ui.quiet = !o.news }
+function setPlace({ id, i, from }) { const b = save.belt; if (i == null) { if (from != null) b[from] = null; return } if (!id) return; const was = b.indexOf(id); if (was >= 0) b[was] = b[i]; b[i] = id }
+// your progress as a file, and back again
+function keepCopy() { persist(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ game: 'small-fry', at: new Date().toISOString(), save })], { type: 'application/json' })); a.download = 'small-fry-progress.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); ui.toast('A copy of your progress is in your downloads', 3600) }
+function bringCopy() { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const d = JSON.parse(await f.files[0].text()), s = d.save; if (d.game !== 'small-fry' || !s || typeof s.gear !== 'object' || typeof s.log !== 'object' || !Array.isArray(s.bag)) throw 0; if (!confirm('Replace what you have now with this copy?')) return; Object.assign(save, fresh(), s); persist(); location.reload() } catch { ui.toast('That file is not a copy of Small Fry', 3600) } }; f.click() }
 function go(what) { // every panel and the editor
-  if (!started || !['walk', 'talk'].includes(G.mode)) return; if (ui.chatting) ui.chat(false); sfx.ui(); letGo(); G.panel = what; const back = () => go('menu')
+  if (!started || !['walk', 'talk'].includes(G.mode) || ui.advance) return
+  if (!ui.$('card').hidden) { ui.close(); if (G.mode !== 'walk' || ui.panel) return } // finish what the card was for first
+  if (ui.chatting) ui.chat(false); sfx.ui(); if (what !== 'map') letGo(); else { stick = look = null; move.x = move.y = 0; ui.stick(null); release() } G.panel = what; const back = () => go('menu')
   if (what === 'menu') ui.menu(state(), go)
   if (what === 'log') ui.log(save)
   if (what === 'today' || what === 'town') notice(what)
   if (what === 'graphics') { const show = () => ui.graphics(save.gfx, (k, v) => { if (k === 'back') return go('settings'); picture(k, v); ui.keep = true; show() }); show() }
   if (what === 'resume') return ui.close()
-  if (what === 'bag' || what === 'craft' || what === 'skills') { const act = (k, v) => { if (k === 'free') { save.bag.splice(v, 1); if (P.room == null && height(P.dir) < 0) splash(P.dir, 8, 0.6) } if (k === 'bait') setBait(save.bait === v ? '' : v); if (k === 'use') useItem(v); if (k === 'craft') craft(RECIPES[v]); persist(); hud() }; act.boost = boosted; ui.bagPanel(save, bagSize(save.gear), act, what === 'bag' ? 'catch' : what) }
+  if (what === 'stuck') return ui.stuck((k) => (k === 'back' ? back() : unstick(k === 'home')))
+  if (what === 'bag' || what === 'craft' || what === 'skills') { const act = (k, v) => { if (k === 'cheap' && save.bag.length) { const i = save.bag.reduce((a, b, j) => (b.price < save.bag[a].price ? j : a), 0), [b] = save.bag.splice(i, 1); ui.toast(`${ui.called(b)} swims free`); if (P.room == null && height(P.dir) < 0) splash(P.dir, 8, 0.6) } if (k === 'hold') wield(v); if (k === 'belt') setPlace(v); if (k === 'bait') setBait(save.bait === v ? '' : v); if (k === 'use') useItem(v); if (k === 'craft') craft(RECIPES[v]); persist(); hud() }; act.boost = boosted; ui.bagPanel(save, bagSize(save.gear), act, what === 'bag' ? 'items' : what) }
   if (what === 'map') openMap(ui.map((g) => (g === 'me' ? turnTo(P.dir) : closer(g === 'near' ? 1.45 : 1 / 1.45))), places, (d, name) => { if (dev.on && G.devMap) { G.devMap = false; ui.close(); return teleport(d) } G.pin = { d, name }; hud(); ui.close(); ui.toast(`The arrow points to: ${name}`, 2600) })
   if (what === 'dev') dev.on ? devPanel(devHere) : signIn(() => go('settings'))
   if (what === 'board') { net.send({ t: 'scores' }); ui.board(scores, 'score', net.online) }
   if (what === 'about') ui.about('credits', back)
   if (what === 'welcome') welcome()
+  if (what === 'lesson') { ui.close(); if (P.room) goOut(); G.pin = null; again(); persist(); hud(); ui.toast('Follow the note under your map', 3200); return }
   if (what === 'keys') ui.on(ui.keys(), '[data-back]', back)
-  if (what === 'players') { const list = () => [...crowd.values()].map((q) => ({ id: q.id, name: q.name, muted: muted.has(q.id) })), show = () => ui.players(list(), state(), (id) => { if (id === 'back') return back(); muted.has(id) ? muted.delete(id) : muted.add(id); show() }); show() }
-  if (what === 'settings') { const show = () => ui.settings(state(), async (k, v) => { if (k === 'back') return back(); if (k === 'graphics') return go('graphics'); if (k === 'dev') return go('dev'); if (k === 'sens') { save.sens = v; return persist() } if (k === 'far') { save.zoom = zoom = +v; persist(); return show() } v = v === 'true'; if (k === 'lock') save.lock = v; if (k === 'first') firstPerson(v); if (k === 'muted') toggleSound(v); if (k === 'chat') { save.chat = v; ui.$('chat').hidden = !v } if (k === 'voice') { if (v && !voice.on) await startVoice(false); else if (!v && voice.on) voiceOff(); voiceIcon() } persist(); if (ui.panel) show() }); show() }
+  if (what === 'players') { const list = () => [...crowd.values()].filter((q) => q.id > 0).map((q) => ({ id: q.id, name: q.name, muted: muted.has(q.id) })), show = () => ui.players(list(), state(), (id) => { if (id === 'back') return back(); muted.has(id) ? muted.delete(id) : muted.add(id); show() }); show() }
+  if (what === 'settings') { const show = () => ui.settings(state(), async (k, v) => { if (k === 'back') return back(); if (['graphics', 'dev', 'players'].includes(k)) return go(k); if (k === 'sens') { save.sens = v; return persist() } if (k === 'copy') return keepCopy(); if (k === 'bring') return bringCopy(); if (k.startsWith('o_')) { const slid = typeof v === 'number'; save.opt[k.slice(2)] = slid ? v : v === 'true' ? true : v === 'false' ? false : +v; finer(); persist(); if (!slid) show(); return } if (k === 'level') { picture(k, v); return show() } if (k === 'far') { save.zoom = zoom = +v; persist(); return show() } v = v === 'true'; if (k === 'lock') save.lock = v; if (k === 'first') firstPerson(v); if (k === 'muted') toggleSound(v); if (k === 'chat') { save.chat = v; ui.$('chat').hidden = !v } if (k === 'voice') { if (v && !voice.on) await startVoice(false); else if (!v && voice.on) voiceOff(); voiceIcon() } persist(); if (ui.panel) show() }, ui.$('sheet').dataset.tab || 'easy'); show() }
   if (what === 'boat') { const list = (k) => LISTS[k].map((q, i) => ({ name: q.name, col: q.col, lock: lockedLook(k, i, save), pic: q.model && `x_${q.extra}` })), show = () => ui.boat({ boat: list('boat'), rig: list('rig') }, save.look, (k, v) => { if (k === 'back') return back(); const no = lockedLook(k, v, save); if (no) ui.said = `${LISTS[k][v].name}: ${no}`; else { save.look[k] = v; persist(); net.send({ t: 'look', look: save.look, name: save.name }) } show() }); show() }
   if (what === 'report') { const e = ui.report(state(), async (k, x) => { const about = `${P.room ? P.room.def.name : regionAt(P.dir).name}, ${innerWidth}x${innerHeight}, ${touch ? 'touch' : 'mouse'}`; if (net.online) { net.send({ t: 'report', k, x, about }); ui.close() } else { try { const l = JSON.parse(localStorage.getItem('small-fry-reports')) || []; l.push({ at: new Date().toISOString(), kind: k, text: x, about }); localStorage.setItem('small-fry-reports', JSON.stringify(l.slice(-50))) } catch { /* private mode */ } let ok = false; try { await navigator.clipboard.writeText(`${k === 'idea' ? 'Idea' : 'Bug'}: ${x}\n(${about})`); ok = true } catch { /* no clipboard here */ } ui.close(); ui.toast(ok ? 'Saved and copied. Paste it wherever you like' : 'Saved on this device', 3600) } }); ui.on(e, '[data-back]', back) }
   if (what === 'style') { if (ui.panel) ui.close(); if (P.boat) return ui.toast('Get out of the boat first'); if (P.swim) return ui.toast('Get out of the water first'); G.mode = 'style'; P.vel.set(0, 0, 0); P.speed = 0; P.face.copy(camF).negate(); flat(P.face, P.dir); if (P.room) P.face.copy(P.room.Z); camK = 0.2; ui.prompt(''); ui.prompt2(''); document.body.classList.add('styling'); openStyle(() => { if (G.mode === 'style') G.mode = 'walk'; camK = 0.15; document.body.classList.remove('styling'); letGo(); if (ui.chatting) ui.chat(false); canvas.focus({ preventScroll: true }) }) }
@@ -296,7 +364,7 @@ function go(what) { // every panel and the editor
 function notice(tab = 'today') {
   const d = page(), here = P.dir.clone(), at = (id) => (id === 'open' ? OPEN.name : region[id].name), F = G.fest && G.fest.s !== 'end' ? G.fest : null, k = Math.floor((net.now() - FEST.first) / FEST.every) + 1
   ui.today({ tab, jobs: jobs().map((j) => ({ ...j, n: d.n[j.i], paid: d.paid[j.i], ready: isReady(j), pin: G.pin === j.i })), run: save.streak.n, doneToday: save.streak.last === d.day, next: nextBonus(), fest: F && { s: F.s, at: at(F.at), left: Math.max(0, (F.s === 'on' ? F.end : F.start) - net.now()) }, nextFest: Math.max(0, FEST.first + k * FEST.every - net.now()), wins: save.wins, town: G.town, online: net.online,
-    map: save.map, gold: save.gold != null, goldPin: G.pin === 'gold', golds: save.golds, sky: forecast(here, G.now).map((f) => ({ ...f, at: f.at && at(f.at) })), sets: Object.entries(COLLECT).map(([id, c]) => { const l = setOf(id); return { id, name: at(id), prize: c.name, where: c.where, got: l.filter((f) => save.log[f.id]).length, all: l.length, done: !!save.sets[id] } }) },
+    season: seasonAt(), left: seasonLeft(), after: SEASONS[(SEASONS.indexOf(seasonAt()) + 1) % 4], isle: isleIn(), giant: giant.g ? 0 : nextGiant(), map: save.map, gold: save.gold != null, goldPin: G.pin === 'gold', golds: save.golds, sky: forecast(here, G.now).map((f) => ({ ...f, at: f.at && at(f.at) })), sets: Object.entries(COLLECT).map(([id, c]) => { const l = setOf(id); return { id, name: at(id), prize: c.name, where: c.where, got: l.filter((f) => save.log[f.id]).length, all: l.length, done: !!save.sets[id] } }) },
   (what, v) => { if (what === 'tab') return notice(v); if (what === 'log') return go('log'); if (what === 'board') return go('board'); G.pin = what === 'job' ? (G.pin === +v ? null : +v) : G.pin === what ? null : what; hud(); if (G.pin != null) { ui.close(); ui.toast('Follow the arrow', 2200) } else notice(tab) })
 }
 // picture settings: a level sets everything, changing one thing makes it your own mix
@@ -305,38 +373,41 @@ function applyPicture() { const g = save.gfx; rr.sharp = g.res; rr.quality = 1; 
 function talk(n) {
   G.mode = 'talk'; G.who = n; G.view = null; camK = 0; P.vel.set(0, 0, 0); P.face.copy(n.dir).sub(P.dir); hold = false
   const q = n.quest && Q(n.id), j = jobs().find((x) => x.who === n.id && !page().paid[x.i]); let lines, after = () => {}
-  if (j && isReady(j)) { lines = j.done; after = () => { const r = pay(j); sfx.win(true); ui.toast(`${n.name} gave you ${r.coins} coins${r.bonus ? `, and ${r.bonus} more for ${r.run} days in a row` : ''}`, 4600); if (G.pin === j.i) G.pin = null } }
+  if (j && isReady(j)) { lines = j.done; after = () => { const r = pay(j); learn(25); told2(`${j.title} is done. ${n.name} gave you ${r.coins} coins`); sfx.win(true); ui.toast(`${n.name} gave you ${r.coins} coins${r.bonus ? `, and ${r.bonus} more for ${r.run} days in a row` : ''}`, 4600); if (G.pin === j.i) G.pin = null } }
   else if (n.shop) {
-    lines = j && !told.has(j.i) ? [...n.hello, j.ask, `${j.task}. There are ${j.pay} coins in it.`] : n.hello; if (j) told.add(j.i)
+    lines = j && !told.has(j.i) ? [...n.hello, j.ask, `${j.task}. There are ${j.pay} coins in it.`] : n.hello; if (j && !told.has(j.i)) { told.add(j.i); told2(`${n.name} asks: ${j.task}. ${j.pay} coins`) }
     if (n.legend && !tracked() && !save.legend) { lines = n.legend; after = () => { save.legend = true } }
     else after = () => store(n.id)
-  } else if (q.s === 'new') { lines = n.ask; after = () => { q.s = 'on'; ui.toast(n.quest.task, 4200) } }
-  else if (q.s === 'ready') { lines = n.done; after = () => { q.s = 'done'; save.coins += n.quest.reward; sfx.win(true); ui.toast(`${n.name} gave you ${n.quest.reward} coins`, 3600) } }
+  } else if (n.opens) { lines = j && !told.has(j.i) ? [...n.hello, j.ask, `${j.task}. There are ${j.pay} coins in it.`] : save.met?.[n.id] ? [n.hello[n.hello.length - 1]] : n.hello; if (j && !told.has(j.i)) { told.add(j.i); told2(`${n.name} asks: ${j.task}. ${j.pay} coins`) } (save.met ??= {})[n.id] = 1; after = (s) => (n.opens === 'house' ? pause(() => furnish(hud, resume)) : n.opens === 'cook' ? pause(() => cook(resume)) : n.opens === 'board' ? !s && !lesson.on && go('today') : ui.toast('Stand by a garden bed to plant something', 3000))
+  } else if (q.s === 'new') { lines = lesson.on && n.first || n.ask; after = () => { q.s = 'on'; ui.toast(n.quest.task, 4200); told2(`New favour for ${n.name}: ${n.quest.task}`); net.send({ t: 'quest', q: n.id, s: 'on' }) } }
+  else if (q.s === 'ready') { lines = n.done; after = () => { q.s = 'done'; learn(40); told2(`${n.quest.title} is done. ${n.name} gave you ${n.quest.reward} coins`); net.send({ t: 'quest', q: n.id, s: 'done' }); save.coins += n.quest.reward; sfx.win(true); ui.toast(`${n.name} gave you ${n.quest.reward} coins`, 3600) } }
   else if (q.s === 'on') lines = n.wait
-  else if (j) { lines = [j.ask, `${j.task}. There are ${j.pay} coins in it.`]; after = () => ui.toast(`${j.task}. It counts by itself`, 3600) }
+  else if (j) { lines = [j.ask, `${j.task}. There are ${j.pay} coins in it.`]; after = () => { ui.toast(`${j.task}. It counts by itself`, 3600); if (!told.has(j.i)) { told.add(j.i); told2(`${n.name} asks: ${j.task}. ${j.pay} coins`) } } }
   else lines = [n.done[n.done.length - 1]]
-  ui.talk(n.name, lines, n.i, () => { G.mode = 'walk'; G.who = null; camK = 0.1; after(); persist(); hud() })
+  ui.talk(n.name, lines, n.i, () => { G.mode = 'walk'; G.who = null; camK = 0.1; const step = met(n.id); after(step); persist(); hud(); taught(step) })
 }
 const sold = (n) => { save.coins += n; gain('trade', n * 0.06); sfx.coin() }
 function store(who = 'marlow') {
   pause(() => ui.shop(save, (k, g, on, coins, back) => {
     if (k === 'sell') { sold(save.bag.reduce((s, b) => s + priced(b.price), 0)); save.bag = [] } else if (k === 'sellone') { const [b] = save.bag.splice(g, 1); if (b) sold(priced(b.price)) }
-    else if (k === 'sellitem') { if (have(g)) { spend(g); sold(priced(ITEMS[g].price)) } } else if (k === 'sellitems') { let n = 0; for (const q in save.items) n += priced(ITEMS[q]?.price || 0) * save.items[q]; save.items = {}; sold(n) } else if (k === 'bait') { if (save.coins >= on) { save.coins -= on; give(g); sfx.coin() } }
+    else if (k === 'sellitem') { if (have(g)) { spend(g); sold(priced(ITEMS[g].price)) } } else if (k === 'sellitems') { let n = 0; for (const q in save.items) if (!ITEMS[q]?.keep) { n += priced(ITEMS[q]?.price || 0) * save.items[q]; delete save.items[q] } sold(n) } else if (k === 'bait') { if (save.coins >= on) { save.coins -= on; give(g); sfx.coin() } }
     if (k !== 'trade') { persist(); return hud() } else {
       const sum = on.reduce((s, i) => s + priced(save.bag[i].price), 0), cost = g.part === 'gear' ? GEAR[g.k].cost[save.gear[g.k]] : g.cost; if (cost == null || sum + coins < cost || coins > save.coins) return
       save.bag = save.bag.filter((_, i) => !on.includes(i)); save.coins += back - coins; if (g.part === 'gear') save.gear[g.k]++; else save[g.part][g.k] = true; ui.toast(`${g.name} is yours`)
-      if (g.part === 'tools') { save.item = g.k; me.a.take(g.k) }
+      if (g.part === 'tools') { save.item = g.k; me.a.take(g.k); if (!save.belt.includes(g.k)) { const e = slots().indexOf(null); if (e >= 0) save.belt[e] = g.k; else ui.toast('It is in your bag. Drag it into a quick place to use it with a key', 4200) } }
     }
     sfx.coin(); persist(); hud(); store(who)
   }, resume, who, 'buy', fee()))
 }
 const spend = (k, n = 1) => { save.items[k] = have(k) - n; if (save.items[k] <= 0) delete save.items[k] }
 function craft(r) { if (!r || (r.extra && save.extras[r.extra]) || !Object.entries(r.from).every(([k, n]) => have(k) >= n)) return; for (const k in r.from) spend(k, r.from[k]); sfx.craft(); gain('luck', 2); if (r.extra) { save.extras[r.extra] = true; ui.toast(`${r.name} is yours. Find it under Your look`, 4200) } else { give(...r.give); ui.toast(`You made ${r.give[1]} of: ${ITEMS[r.give[0]].name}`) } }
+function readLetters() { if (ui.panel) ui.close(); const l = LETTERS.slice(0, save.letters).flat(); if (l.length) pause(() => ui.talk('Edda', l, 3, resume)) }
+function dig() { give('brasskey'); save.coins += 150; learn(60); sfx.win(true); burst(at(P.dir, P.h + 0.4), P.dir, 26, { pow: 3.4, s: 0.1, g: 7, c: 0x8a6a42 }); persist(); hud(); told2('You found the brass key Edda hid'); prizes([{ over: 'Buried by the campfire', name: 'A small brass key', note: `It opens every one of Edda's locked boxes. ${have('lockbox') ? 'You have one in your bag already.' : 'They come up on the hook now and then.'} There were 150 coins with it, too.`, pic: 'brasskey' }], resume) }
 function useItem(k) { // eat it, drink it or open it
-  const u = ITEMS[k]?.use; if (!u || !have(k)) return; spend(k); if (u.open) { sfx.pick(); const n = Math.random(); if (n < 0.45) { const c = 12 + Math.floor(Math.random() * 40); save.coins += c; ui.toast(`Inside: ${c} coins, and a note that says "Good for you"`, 4000) } else if (n < 0.75) { give('pearl'); ui.toast('Inside: a pearl, wrapped in a shopping list', 4000) } else { const z = zones.length && Math.random() < 0.5 ? 'The Old Wreck' : 'The Long Drop'; ui.toast(`Inside: a note. "The best fish of all are at ${z}." It is marked on the world map`, 5500) } return }
+  const u = ITEMS[k]?.use; if (!u || !have(k)) return; if (u.read) return readLetters(); if (u.box && !have('brasskey')) { sfx.miss(); return ui.toast('Locked. There must be a key for it somewhere', 3400) } spend(k); if (u.box) { sfx.win(false); return ui.toast(unlockBox(), 4600) } if (u.open) { sfx.pick(); const n = Math.random(); if (n < 0.45) { const c = 12 + Math.floor(Math.random() * 40); save.coins += c; ui.toast(`Inside: ${c} coins, and a note that says "Good for you"`, 4000) } else if (n < 0.75) { give('pearl'); ui.toast('Inside: a pearl, wrapped in a shopping list', 4000) } else { const z = zones.length && Math.random() < 0.5 ? 'The Old Wreck' : 'The Long Drop'; ui.toast(`Inside: a note. "The best fish of all are at ${z}." It is marked on the world map`, 5500) } return }
   sfx.chomp(); for (const s of ['luck', 'speed', 'power', 'breath']) if (u[s]) boost(s, u[s], u.for); if (u.rest) P.sta = P.breath = 100; if (u.heal) net.send({ t: 'eat' }); ui.toast(`${ITEMS[k].name}. ${{ luck: 'You feel lucky', speed: 'You feel quick', power: 'You feel strong', breath: 'You feel you could swim all day' }[Object.keys(u).find((s) => ['luck', 'speed', 'power', 'breath'].includes(s))] || 'Tasty'}`)
 }
-const places = () => { const m = npcs.map((n) => ({ d: n.dir, c: '#cf4a38', r: 4, name: n.name })); for (const b of boats) if (!b.off) m.push({ d: b.dir, c: '#2f8a9a', r: 3 }); for (const q of crowd.values()) if (q.dir) m.push({ d: q.dir, c: '#8a4cc0', r: 5, name: q.name }); const e = eventSpot(), g = goldDir(), p = target(); if (e) m.push({ d: e, c: '#ff5a2a', r: 7, name: 'Where it is happening' }); if (g) m.push({ d: g, c: '#c03a28', r: 5, name: 'Golden chest' }); if (p) m.push({ d: p, c: '#f6b820', r: 6, name: 'Where the arrow leads' }); return m }
+const places = () => { const m = npcs.map((n) => ({ d: n.dir, c: '#cf4a38', r: 4, name: n.name })); for (const b of boats) if (!b.off) m.push({ d: b.dir, c: '#2f8a9a', r: 3 }); for (const q of crowd.values()) if (q.dir) m.push({ d: q.dir, c: q.id > 0 ? '#8a4cc0' : '#c88a2a', r: q.id > 0 ? 5 : 3.6, name: q.name }); const e = eventSpot(), g = goldDir(), p = target(); if (giant.g) m.push({ d: giant.g.d, c: '#2f6fae', r: 7, name: GIANTS[giant.g.k].name }); if (isle.on) m.push({ d: ISLE.d, c: '#58b0a0', r: 6, name: 'The Wandering Isle' }); if (e) m.push({ d: e, c: '#ff5a2a', r: 7, name: 'Where it is happening' }); if (g) m.push({ d: g, c: '#c03a28', r: 5, name: 'Golden chest' }); if (p) m.push({ d: p, c: '#f6b820', r: 6, name: 'Where the arrow leads' }); return m }
 function teleport(d) { if (P.boat) leaveBoat(true); G.stop(); const f = P.fly; put(d); P.fly = f; step(1 / 60); camera(0, true); burst(at(P.dir, P.h + 1), P.dir, 30, { pow: 5, c: 0xffe9a0 }); sfx.magic() }
 function devHere(k, v) { if (!dev.on) return; if (k === 'fly') { P.fly = v === '1'; if (P.fly) { if (P.boat) leaveBoat(true); if (P.room) leaveRoom(); P.swim = P.under = false; P.h = Math.max(P.h, 0) + 0.5; P.vy = 0 } else P.air = true } if (k === 'place') { ui.close(); teleport(offset(region[v].dir, 2, 9)) } if (k === 'goto') { const q = crowd.get(+v); if (q?.dir) { ui.close(); teleport(offset(q.dir, 1.6, 0)) } } if (k === 'map') { G.devMap = true; go('map') } if (k === 'event') devOrder({ do: 'event', x: v, at: regionAt(P.dir).id }) }
 function world2(m) { skyWorld.grav = m.grav ?? 1; skyWorld.wx = m.wx || null; dev.grav = skyWorld.grav; dev.wx = skyWorld.wx || '' }
@@ -359,6 +430,9 @@ function solids() {
 }
 // a stone or an arrow lands: whoever stands close jumps
 G.struck = (d) => { scatter(d, 6); for (const n of npcs) if (angle(n.dir, d) * R < 2.4) { react(n.a, angle(n.dir, d) * R < 0.9 ? 'hit' : 'jump', 0.9, d, n.face, n.dir); sfx.hey(n.look?.gender) } }
+// a shot that meets a neighbour: they jump, and nobody is the worse for it
+G.bump = (a, b) => { for (const n of npcs) { if (angle(n.dir, P.dir) * R > 70) continue; const m = at(n.dir, n.h + 0.95), d = b.clone().sub(a), k = clamp(m.clone().sub(a).dot(d) / Math.max(1e-6, d.lengthSq())); if (a.clone().addScaledVector(d, k).distanceTo(m) < 0.6) { react(n.a, 'hit', 1, a.clone().normalize(), n.face, n.dir); sfx.hey(n.look?.gender); return true } } return false }
+G.earn = (n, x) => { save.coins += n; gain('power', 6); learn(12); sfx.coin(); ui.toast(x, 3200); persist(); hud() }
 // into the lava: it hurts, and throws you back towards the rim
 function burn() {
   if (G.mode === 'down' || P.fly) return; const u = region.ember.dir, out = P.dir.clone().sub(u); if (out.lengthSq() < 1e-9) out.copy(P.face); flat(out, P.dir); G.stopFor?.(); if (G.fishing()) G.stop()
@@ -368,11 +442,12 @@ function burn() {
 const told = new Set()
 const fade = (f) => { const h = ui.$('hurt'); h.classList.add('black'); setTimeout(() => { f(); setTimeout(() => h.classList.remove('black'), 90) }, 170) }
 let going = false
-function goIn(d) { if (going) return; going = true; sfx.door(); P.vel.set(0, 0, 0); fade(() => { going = false; if (G.mode !== 'walk') return; const r = enter(d); if (!r.open) { world.all.visible = false; for (const b of boats) b.g.visible = false } camF.copy(P.face); pitch = r.open ? 0.2 : 0.42; step(1 / 60); camera(0, true); ui.place(r.def.name) }) }
+function goIn(d, def, id) { if (!def && d.room === 'cottage') { def = cottage(house()); id = `own${net.id}` } if (going) return; going = true; sfx.door(); P.vel.set(0, 0, 0); fade(() => { going = false; if (G.mode !== 'walk') return; reset(); const r = enter(d, def, id); if (!r.open) { world.all.visible = false; for (const b of boats) b.g.visible = false } camF.copy(P.face); pitch = r.open ? 0.2 : 0.42; step(1 / 60); camera(0, true); ui.place(r.def.name) }) }
 function leaveRoom() { spy(false); const r = exit(); world.all.visible = true; P.h = ground(P.dir).h; camF.copy(P.face); return r }
 // what you can do in the rooms
 const stairs = (to) => { if (going) return; const d = P.room.door; leaveRoom(); goIn({ ...d, room: to }) }
 const DO = {
+  moss: () => { usePlace('moss'); persist(); hud() }, tank: (u) => pause(() => stock(hud, resume, u.k)), nell: () => pause(() => furnish(hud, resume)), cook: () => pause(() => cook(resume)),
   out: () => goOut(), store: () => store(), style: () => go('style'), fish: () => go('log'), up: () => stairs('lamp'), down: () => stairs('light'), spy: () => spy(true),
   read() { const n = LORE[Math.floor(Math.random() * LORE.length)]; sfx.ui(); ui.toast(n, 3200 + n.length * 45) },
   bun() { if (G.now - (G.ate ?? -99) < 90) return ui.toast('The next tray is still in the oven'); G.ate = G.now; sfx.chomp(); P.sta = P.breath = 100; net.send({ t: 'eat' }); boost('breath', 2, 120); ui.toast('Warm, with a lot of butter. You last longer for 2 minutes', 3400) },
@@ -388,39 +463,37 @@ function leaveBoat(forced) { // forced: thrown out or disconnected
 }
 function pickFish(d, pow) {
   const r = watersAt(d).id, own = specialAt(d)?.id, B = ITEMS[save.bait]?.bait || {}, luck = stat('luck') + (B.luck || 0), mad = happening('frenzy'), late = d.dot(U.uSun.value) < 0 || height(d) < -9, wants = (f) => questers.some((q) => q.quest.need === f.id && Q(q.id).s === 'on')
-  const list = FISH.filter((f) => (own === 'lava' ? f.at === own : f.at === r || f.at === own) && bitesNow(f, d) && (!f.legend || save.legend))
+  const list = FISH.filter((f) => (own === 'lava' || own === 'grotto' || own === 'sky' ? f.at === own : f.at === r || f.at === own) && bitesNow(f, d) && (!f.legend || save.legend))
   // better lures and longer casts favour the rarer fish; a wanted fish is much keener
   const w = list.map((f) => { let k = RARITY[f.rare].w * (f.at === own ? 2.4 : 1) * (f.rare ? 1 + (save.gear.lure * 0.32 + pow * 0.35 + (B.rare || 0) + (late ? B.deep || 0 : 0) + luck * 0.06 + (mad ? 0.7 : 0)) * (1 + f.rare * 0.25) : 1); if (own !== 'lava' && !['any', 'day', 'night'].includes(f.when)) k *= 3; if (wants(f)) k = Math.max(k, 45); if (f.legend && !save.log[f.id]) k = 34; return k })
   let k = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < list.length; i++) if ((k -= w[i]) <= 0) return list[i]
   return list[0]
 }
-const range = () => 5.2 + save.gear.rod * 1.6, aimDir = (p) => ahead(P.dir, P.face, 2 + p * range())
-const newWait = () => { hunt.set(0, 0, 0); const near = fishNear(G.cast.to, 2.8); G.f = pickFish(G.cast.to, G.cast.power); G.bait = have(save.bait) ? save.bait : ''; const B = ITEMS[G.bait]?.bait || {}; hunter.be(G.f, looks(G.f, lerp(G.f.cm[0], G.f.cm[1], 0.35)) * (molten(G.cast.to) ? 0.72 : 1)); G.wait = (2.6 + Math.random() * 4.2) * (1 - save.gear.lure * 0.17) * (near ? 0.55 : 1) * (1 - (B.quick || 0)) * (happening('frenzy') ? 0.35 : 1); G.nib = Math.floor(Math.random() * 3); G.dip = 0 }
+const range = () => (pools.some((p) => p.on() && angle(p.d, P.dir) * R < p.r + 4) ? 1.9 : 5.2 + save.gear.rod * 1.6), aimDir = (p) => ahead(P.dir, P.face, 2 + p * range())
+const newWait = () => { easyFish.on = teaching();  hunt.set(0, 0, 0); const near = fishNear(G.cast.to, 2.8); G.f = pickFish(G.cast.to, G.cast.power); G.bait = have(save.bait) ? save.bait : ''; const B = ITEMS[G.bait]?.bait || {}; hunter.be(G.f, looks(G.f, lerp(G.f.cm[0], G.f.cm[1], 0.35)) * (molten(G.cast.to) ? 0.72 : 1)); G.wait = (2.6 + Math.random() * 4.2) * (1 - save.gear.lure * 0.17) * (near ? 0.55 : 1) * (1 - (B.quick || 0)) * (happening('frenzy') || atStop() ? 0.35 : 1); G.nib = Math.floor(Math.random() * 3); G.dip = 0; if (easyFish.on) { G.f = FISH.find((f) => f.id === (easyFish.on === 1 ? 'sardine' : 'mackerel')); hunter.be(G.f, looks(G.f, G.f.cm[0])); G.wait = 2.2; G.nib = 1 } }
+const easyFish = { on: 0 }
 const hotRod = () => !!RODS[save.look.rod || 0]?.lava, plunge = (d, s) => (molten(d) ? sfx.fizz() : sfx[s]())
-const PULL = [0.14, 0.34, 0.52, 0.7, 0.86, 0.92] // how hard each rarity fights
 function hook() { // hold to reel; when the fish runs, let go before the line snaps
-  const f = G.f, B = ITEMS[G.bait]?.bait || {}, perfect = G.biteT < 0.42, s = Math.min(1, Math.random() ** (B.big ? 0.55 : 1) + (perfect ? 0.14 : 0)); let mut = ''
-  if (Math.random() < MUT * (1 + (stat('luck') + (B.luck || 0)) * 0.13) * (f.legend ? 0.5 : 1)) { let k = Math.random() * Object.values(MUTS).reduce((a, m) => a + m.w, 0); for (const id in MUTS) if ((k -= MUTS[id].w) <= 0) { mut = id; break } } // a fish that came out different
+  const f = G.f, haul = !teaching() && !molten(G.cast.to) && Object.keys(save.log).length > 1 && !f.legend && !G.big ? G.next ?? roll() : '', B = ITEMS[G.bait]?.bait || {}, perfect = G.biteT < 0.42, s = Math.min(1, Math.random() ** (B.big ? 0.55 : 1) + (perfect ? 0.14 : 0)); let mut = ''
+  if (!haul && !teaching() && Math.random() < MUT * (1 + (stat('luck') + (B.luck || 0)) * 0.13) * (f.legend ? 0.5 : 1)) { let k = Math.random() * Object.values(MUTS).reduce((a, m) => a + m.w, 0); for (const id in MUTS) if ((k -= MUTS[id].w) <= 0) { mut = id; break } } // a fish that came out different
   if (perfect) { ui.toast('Perfect strike!', 1300); sfx.pick() } if (G.bait) { spend(G.bait); hud() }
-  G.fight = { f, mut, perfect, leap: 0, cm: Math.round(lerp(f.cm[0], f.cm[1], Math.pow(s, 1.6)) * (mut === 'giant' ? 1.5 : 1)), p: clamp(PULL[f.rare] + (s - 0.5) * 0.1), dist: perfect ? 0.84 : 1, tension: 0.4, run: false, next: 1.3 + Math.random(), slack: 0, metres: Math.max(3, G.cast.metres), sway: 0, tick: 0, time: 0, hot: molten(G.cast.to) }; if (G.fight.hot) ui.toast('It is furious! Let go the moment it runs', 2200)
+  G.fight = startFight(f, { mut, perfect, haul, size: s - 0.5, hot: molten(G.cast.to), ...(haul && { way: 'run', p: 0.12 }), ...(teaching() && { way: teaching() === 1 ? 'run' : 'leap', p: teaching() === 1 ? 0.1 : 0.3 }), metres: Math.max(3, G.cast.metres), sway: 0, tick: 0, drag: 0, cm: Math.round(lerp(f.cm[0], f.cm[1], Math.pow(s, 1.6)) * (mut === 'giant' ? 1.5 : 1)) }); G.taps = 0; const F0 = G.fight, met = (save.ways ??= {}); if (!haul && F0.way !== 'run' && !met[F0.way] && !F0.hot) { met[F0.way] = 1; ui.toast(WAY_TIP[F0.way], 5200) } else if (G.fight.hot) ui.toast('It is furious! Let go the moment it runs', 2200)
   G.mode = 'reel'; splash(G.cast.to, perfect ? 22 : 14, perfect ? 1.4 : 1.1); sfx.set(perfect ? 1.3 : 1); hitstop(perfect ? 0.1 : 0.06); punch(perfect ? 3.6 : 2.2); nudge(perfect ? 0.6 : 0.42); ring(G.cast.to, 0.9); if (perfect) burst(at(G.cast.to, level(G.cast.to) + 0.3), P.dir, 16, { pow: 3.4, s: 0.06, l: 0.6, c: 0xffe08a, g: 4 })
 }
 function pull(F, dt) {
-  const p = F.p, tough = (1 - save.gear.line * 0.14) / (1 + stat('power') * 0.035), quick = (1 + save.gear.rod * 0.12) * (1 + stat('power') * 0.03); F.time += dt; const tire = Math.max(0.4, 1 - F.time / 45) // long fights wear the fish out
-  F.next -= dt; if (F.next <= 0) { F.run = !F.run; F.since = 0; F.next = F.run ? (0.7 + p * 1.1 + Math.random() * 0.5) * tire : (1.3 + (1 - p) * 1.5 + Math.random()) * (F.hot ? 0.72 : 1); if (F.run && F.hot) jolt(0.16 + p * 0.14); if (F.run && Math.random() < 0.34 + p * 0.3 + (F.hot ? 0.1 : 0)) { F.leap = 0.95; F.hit = false; F.next = Math.max(F.next, 1.1) } if (F.run) { splash(bobDir(), 12, 1.2); plunge(bobDir(), 'splash'); if (touch) navigator.vibrate?.(40) } }
-  F.since = (F.since || 0) + dt; const surge = F.run ? Math.min(1, F.since / 0.7) ** 1.5 : 0 // the pull builds up, so you have a moment to let go
-  if (F.leap > 0) { F.leap -= dt; if (hold && F.leap < 0.6 && !F.hit) { F.hit = true; F.tension += 0.2; sfx.miss?.() } if (F.leap <= 0) { splash(bobDir(), 20, 1.5); plunge(bobDir(), 'splash'); if (!F.hit) { F.dist -= 0.09; sfx.pick() } } } // it jumps clear of the water: let go, and it tires itself out
-  if (hold) { F.tension += lerp(0.17 + p * 0.13, 0.62 + p * 0.75, surge) * tough * (F.hot ? 1.12 : 1) * dt; F.dist -= (F.run ? 0.03 : 0.25 - p * 0.13) * quick * (F.hot ? 0.8 : 1) * dt; F.tick += dt; if (F.tick > 0.075) { F.tick = 0; sfx.reel() } }
-  else { F.tension -= (F.run ? 0.16 : 0.5) * dt; F.dist += (F.run ? (0.05 + p * 0.05) * tire : 0.012) * dt }
+  const p = F.p, now = (x) => got.includes(x); F.drag = hold ? F.drag * Math.exp(-1.6 * dt) : 0; const steer = clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + move.x + F.drag, -1, 1), got = fightStep(F, dt, { hold, steer, taps: G.taps }, { line: save.gear.line, rod: save.gear.rod, power: stat('power') }); G.taps = 0; F.steer = lerp(F.steer || 0, steer, 1 - Math.exp(-8 * dt))
+  if (now('run')) { splash(bobDir(), 12, 1.2); plunge(bobDir(), 'splash'); if (touch) navigator.vibrate?.(40); if (F.hot) jolt(0.16 + p * 0.14) } if (now('leap')) splash(bobDir(), 16, 1.4); if (now('land')) { splash(bobDir(), 20, 1.5); plunge(bobDir(), 'splash') } if (now('miss')) sfx.miss(); if (now('nice')) sfx.pick()
+  if (now('perfect')) { sfx.pick(); sfx.set(1.3); hitstop(0.07); burst(at(bobDir(), level(bobDir()) + 0.8), P.dir, 18, { pow: 3.4, s: 0.07, l: 0.7, c: 0xffe08a, g: 3 }) } if (now('dive')) { sfx.thud(); nudge(0.5); splash(bobDir(), 8, 0.7) } if (now('tug')) { nudge(0.3); sfx.creak?.(); ring(bobDir(), 0.4); me.a.ow = 0.1 } if (now('wrap')) { sfx.strain(0.8); splash(bobDir(), 8, 0.7) } if (now('free') || now('loose')) { sfx.pick(); splash(bobDir(), 14, 1.1) }
+  if (hold) { F.tick += dt; if (F.tick > (F.stuck || F.wrap ? 0.2 : 0.075)) { F.tick = 0; sfx.reel() } }
   { // the strain of it: grunts, sweat, dust under your heels, the rod creaking
     const k = F.tension, me3 = (h) => at(P.dir, P.h + h), a = me.a, side = V().crossVectors(P.face, P.dir); F.puff = (F.puff ?? 0.6) - dt * (0.5 + k); if (F.puff < 0 && (hold || F.run)) { F.puff = 0.75 + Math.random() * 0.7; if (k > 0.3) { sfx.heave(save.look.gender, k); a.ow = 0.22 } }
     if (F.run && F.since <= dt * 1.001) { nudge(0.45 + p * 0.3); punch(-1.6 - p * 1.6); sfx.heave(save.look.gender, 1) } if (k > 0.55) nudge((k - 0.55) * 0.75); if (k > 0.6 && hold && (F.creak = (F.creak || 0) - dt) < 0) { F.creak = 0.1 + (1 - k) * 0.3; sfx.strain(k) }
     if (k > 0.45 && Math.random() < dt * 15 * k) drip(me3(1.35).addScaledVector(side, (Math.random() - 0.5) * 0.3), side.multiplyScalar((Math.random() - 0.5) * 2.6).addScaledVector(P.dir, 1.4 + Math.random()).addScaledVector(P.face, -0.8 * Math.random()), P.dir, 0.55, 0.62)
     if (a.stomp && !P.boat && !P.air) { const wet = P.h < -0.05, q = P.dir.clone().addScaledVector(V().crossVectors(P.face, P.dir), a.stomp * 0.16 / R).addScaledVector(P.face, 0.22 / R).normalize(); if (wet) splash(q, 4, 0.5); else for (let i = 0; i < 4; i++) puff(at(q, P.h + 0.06), V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.8).addScaledVector(P.face, -0.7).addScaledVector(P.dir, 0.4), P.dir, { l: 0.45, s: 0.07, grow: 1.4, c: 0xcdb891, glow: false, drag: 3 }) } a.stomp = 0
   }
-  F.tension = clamp(F.tension); F.dist = Math.min(1.15, F.dist); F.slack = F.tension < 0.03 ? F.slack + dt : 0; F.sway += dt * (F.run ? 3.4 : 1.1); ui.fight(F, hold)
-  const what = F.f.rare > 1 ? 'something rare' : `a ${F.f.name}`
-  if (F.tension >= 1) { sfx.snap(); hitstop(0.09); nudge(0.95); punch(-3); react(me.a, 'hit', 1.15, at(P.dir, 0).addScaledVector(P.face, 2).normalize(), P.face, P.dir); me.a.flash = 0; for (let i = 0; i < 4; i++) arc(tipAt(), tipAt().addScaledVector(P.dir, 0.4 + Math.random() * 0.7).addScaledVector(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 1.2), { l: 0.25, w: 0.014, c: 0xffffff, jag: 0.3 }); ui.toast(`Snap! It was ${what}. Let go when it runs`, 3200); G.stop() } else if (F.slack > 1.7) { ui.toast(`The line went slack and ${what} slipped off`, 3200); G.stop() } else if (F.dist <= 0) land(F)
+  F.sway += dt * (F.run ? 3.4 : 1.1); ui.fight(F, hold)
+  const what = F.haul ? 'something heavy' : F.f.rare > 1 ? 'something rare' : `a ${F.f.name}`
+  if (F.end === 'snap') { sfx.snap(); hitstop(0.09); nudge(0.95); punch(-3); react(me.a, 'hit', 1.15, at(P.dir, 0).addScaledVector(P.face, 2).normalize(), P.face, P.dir); me.a.flash = 0; for (let i = 0; i < 4; i++) arc(tipAt(), tipAt().addScaledVector(P.dir, 0.4 + Math.random() * 0.7).addScaledVector(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 1.2), { l: 0.25, w: 0.014, c: 0xffffff, jag: 0.3 }); ui.toast(`Snap! It was ${what}. Let go when it runs`, 3200); G.stop() } else if (F.end === 'slack') { ui.toast(`The line went slack and ${what} slipped off`, 3200); G.stop() } else if (F.end === 'land') F.haul ? pulledUp(F) : land(F)
 }
 // out of strength: you thrash, slip under, and wake up on the last dry ground you stood on
 function drown() { if (G.mode === 'drown' || P.boat) return; if (ui.panel) ui.close(); if (ui.chatting) ui.chat(false); G.stop(); letGo(); G.mode = 'drown'; G.ct = 0; G.sunk = false; P.vel.set(0, 0, 0); P.speed = 0; sfx.gasp(save.look.gender) }
@@ -431,7 +504,19 @@ function drowning(dt) {
   if (G.ct > 4.1 && !G.sunk) { G.sunk = true; fade(() => { ui.dim(false); if (G.mode !== 'drown') return; put(P.shore || START); P.sta = 45; G.mode = 'ashore'; G.ct = 0; pitch = 0.42; step(1 / 60); camera(0, true); sfx.gasp(save.look.gender); ui.toast('You ran out of strength and washed ashore', 4200) }) }
   return ['drown', k]
 }
-function bagBird(k) { gain('power', 5); const isNew = !save.birds[k.id], full = save.bag.length >= bagSize(save.gear); save.birds[k.id] = (save.birds[k.id] || 0) + 1; if (!full) save.bag.push({ k: 'bird', id: k.id, price: k.price }); persist(); hud(); if (isNew && G.mode === 'walk') { sfx.win(false); P.vel.set(0, 0, 0); G.mode = 'talk'; letGo(); ui.card(k, { isNew, full }, resume) } else ui.toast(full ? `${k.name} got away. Your bag is full` : `${k.name}, into the bag`) }
+function bagBird(k) { // the first of its kind always fits
+  gain('power', 5); learn(6); const isNew = !save.birds[k.id], full = bagFull() && !isNew; if (full) { sfx.miss(); return ui.toast(`${k.name} flew on: your bag is full. Sell something first`, 3800) }
+  save.birds[k.id] = (save.birds[k.id] || 0) + 1; save.bag.push({ k: 'bird', id: k.id, price: k.price }); persist(); hud(); if (isNew && G.mode === 'walk') { sfx.win(false); P.vel.set(0, 0, 0); G.mode = 'talk'; letGo(); ui.card(k, {}, resume) } else ui.toast(`${k.name}, into the bag`); packed()
+}
+const packed = () => { if (bagFull()) { ui.toast('Your bag is full now. Sell at a shop, or let some go from the bag', 4600); told2('Your bag is full. You cannot fish until there is room') } }
+
+// is there water (or lava) to cast into, right where you look?
+const water = () => { const seen = save.item === 'rod' && !P.air ? [0.15, 0.5, 0.9].map(aimDir).filter(fishable) : [], burns = seen.length && !hotRod() && seen.every(molten); return { seen, burns, canFish: seen.length > 0 && !burns } }
+function castHere(hit) {
+  if (P.room && save.item !== 'rod') return ui.prompt('', '', ' '); const { seen, burns, canFish } = water()
+  const packed = canFish && bagFull(); ui.prompt('E', packed ? 'Your bag is full' : canFish ? (molten(seen[0]) ? 'Hold to cast into the lava' : 'Hold to cast') : burns ? 'Too hot for this rod' : '', packed ? 'Bag full' : canFish ? 'Cast' : null)
+  if (hit && !P.air) { if (packed) { hold = false; sfx.miss(); ui.toast('Your bag is full. Sell some at a shop, or open your bag and let the cheapest go', 4600) } else if (canFish) { G.mode = 'charge'; G.power = 0; G.ct = 0; P.vel.set(0, 0, 0) } else ui.toast(burns ? (save.extras.lavarod ? 'This rod would burn. Pick the obsidian one under Change your look, Rod' : 'This rod would burn. Cole sells an obsidian one that can take it') : 'Face some water to cast', burns ? 4200 : 2200) }
+}
 
 let showFish = null
 const tmp = V(), tmpA = [0, 0, 0]; let lastR = null, coolT = 0
@@ -439,14 +524,15 @@ function step(dt) {
   G.t += dt; const t = G.t; U.uTime.value = t; G.now = started ? net.now() + (G.shift || 0) : t
   G.sun = started ? G.now % DAY : 0; const sa = -1.1 + G.sun * (Math.PI * 2 / DAY); sunAt(G.sun, U.uSun.value); U.uSunV.value.set(Math.cos(sa), 0, -Math.sin(sa)) // the title waits at dawn
   const shut = indoors(); P.room?.tick(t); if (!shut) world.update(dt, t); updateWeather(dt, !started || !G.wxOn); G.wxOn = started
-  const walking = G.mode === 'walk' && !ui.panel && !ui.chatting, room = P.room, boat = P.boat
-  if (G.spy) { move.x = move.y = 0; const z = (keys.Equal || keys.NumpadAdd || keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.Minus || keys.NumpadSubtract || keys.KeyS || keys.ArrowDown ? 1 : 0) + (G.zooming || 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); if (z) lens(Math.exp(-z * dt * 1.4)); if (s) camF.applyAxisAngle(P.dir, -s * dt * cam.fov * 0.012) } const near = room || boat || P.swim ? null : npcs.reduce((b, n) => { const d = angle(n.dir, P.dir) * R; return d < 2.3 && (!b || d < b.d) ? { n, d } : b }, null)?.n
+  if ((G.riseT = (G.riseT || 0) - dt) < 0 && started) { G.riseT = 0.7; rise() }
+  const walking = G.mode === 'walk' && (!ui.panel || mapping()) && !ui.chatting, room = P.room, boat = P.boat
+  if (G.spy) { move.x = move.y = 0; const z = (keys.Equal || keys.NumpadAdd || keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.Minus || keys.NumpadSubtract || keys.KeyS || keys.ArrowDown ? 1 : 0) + (G.zooming || 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); if (z) lens(Math.exp(-z * dt * 1.4)); if (s) camF.applyAxisAngle(P.dir, -s * dt * cam.fov * 0.012) } watch(dt); const near = room || boat || P.swim ? null : npcs.reduce((b, n) => { const d = angle(n.dir, P.dir) * R; return d < 2.3 && (!b || d < b.d) ? { n, d } : b }, null)?.n
 
   // --- movement ---
   solids()
   let ix = 0, iy = 0
   if (walking) { ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + move.x; iy = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + move.y }
-  if (G.fishing() && G.mode !== 'charge' && !ui.chatting) { const a = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); if (a) turnView(a * dt * 270, 0, true) }
+  if (G.fishing() && !['charge', 'reel', 'haul'].includes(G.mode) && !ui.chatting && !steering()) { const a = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); if (a) turnView(a * dt * 270, 0, true) }
   const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il } if (il > 0.1) P.wave = 0
   flat(camF, P.dir); lookT -= dt
   const right = V().crossVectors(camF, P.dir), wade = !P.air && !room && !boat && P.h < -0.06 && !P.under
@@ -454,11 +540,11 @@ function step(dt) {
   if (G.mode === 'drown') { /* see drowning() */ } else if (boat) {
     const old = boat.face.clone(); if (P.seat === 0) { sail(boat, G.mode === 'walk' ? iy : 0, G.mode === 'walk' ? ix : 0, dt) } P.sta = Math.min(100, P.sta + 24 * dt); P.breath = Math.min(100, P.breath + 60 * dt)
     const s = seatOf(boat, P.seat); P.dir.copy(s.dir); P.h = s.h; P.speed = Math.abs(boat.v); P.air = false; if (P.hop) { const H = P.hop, k = Math.min(1, (H.k += dt / 0.55)), p = H.p.clone().lerp(at(s.dir, s.h), smooth(0, 1, k)); P.h = p.length() - R + Math.sin(k * Math.PI) * 1.15; P.dir.copy(p.normalize()); if (k < 1) P.air = true; else { P.hop = null; boat.v += 0.15; boat.bob += 1.2; sfx.thud(); splash(s.dir, 14, 0.9); sfx.splash() } } if (G.mode === 'walk') P.face.lerp(s.face, 1 - Math.exp(-8 * dt)); flat(P.face, P.dir)
-    if (save.first || steering()) camF.applyAxisAngle(P.dir, Math.atan2(V().crossVectors(old, boat.face).dot(P.dir), old.dot(boat.face))) // your head turns with the boat, and otherwise only when you turn it
-    else if ((save.lock || Math.abs(boat.v) > 1) && lookT <= 0 && walking) camF.lerp(boat.face, 1 - Math.exp(-(save.lock ? 3.2 : 0.9) * dt))
+    if (save.first) camF.applyAxisAngle(P.dir, Math.atan2(V().crossVectors(old, boat.face).dot(P.dir), old.dot(boat.face))) // your head turns with the boat, and otherwise only when you turn it
+    else if (!steering() && (save.lock || Math.abs(boat.v) > 1) && lookT <= 0 && walking) camF.lerp(boat.face, 1 - Math.exp(-(save.lock ? 3.2 : 0.9) * dt))
   } else {
     const lock = save.lock && !room && !save.first && !steering()
-    if (il > 0.05 && lock && iy > -0.3) { camF.applyAxisAngle(P.dir, -ix * dt * (P.swim ? 1.1 : 1.5)); lookT = Math.min(lookT, 0.25) } else if (lock && lookT > 0 && walking) lookT = 0.3 // walking towards the camera leaves it where it is
+    if (il > 0.05 && lock && iy > -0.3) { camF.applyAxisAngle(P.dir, -ix * dt * save.opt.steer * (P.swim ? 1.1 : 1.5)); lookT = Math.min(lookT, 0.25) } else if (lock && lookT > 0 && walking) lookT = 0.3 // walking towards the camera leaves it where it is
     jumpReq -= dt; const I = { x: ix, y: iy, camF, right, room, t, touch, eyes: save.first && started && !G.spy && ['walk', 'swing', 'aim'].includes(G.mode), run: keys.ShiftLeft || keys.ShiftRight || (touch && il > 0.97), up: walking && !!keys.Space, down: walking && (!!keys.KeyQ || sink), jump: () => jumpReq > 0 && walking, used: () => (jumpReq = 0), drown, burn }, was = G.mode, n = Math.ceil(dt / 0.035); for (let i = 0; i < n && G.mode === was; i++) walk(dt / n, I) // in small steps, so a slow computer jumps exactly as high and as quickly
   }
   flat(camF, P.dir); if (save.first && started && G.cast && G.fishing() && G.mode !== 'charge' && !boat) { const to = flat(G.cast.to.clone().sub(P.dir), P.dir), a = Math.atan2(V().crossVectors(to, camF).dot(P.dir), to.dot(camF)); P.face.copy(to.applyAxisAngle(P.dir, clamp(a, -1.1, 1.1))) } // through your own eyes the body turns with you, as far as the line allows
@@ -471,26 +557,26 @@ function step(dt) {
   coolT -= dt
   if (walking && G.spy) { ui.prompt2(''); ui.prompt('E', 'Step back', 'Back'); if (hit) spy(false) }
   else if (walking && room) {
-    const u = useIn(room, P.dir); ui.prompt2(''); ui.prompt('E', u?.label || '', u?.short || ' '); if (u && hit) DO[u.id]()
+    const u = useIn(room, P.dir), deco = room.def.mine; ui.prompt2(deco ? 'Decorate' : '', 'Decorate'); if (deco && other) pause(() => decorate(hud, resume)); else if (room.def.cave && !u) castHere(hit); else { ui.prompt('E', u?.label || '', u?.short || ' '); if (u && hit) DO[u.id](u) }
   } else if (walking && P.swim) {
-    const b = boatNear(P.dir), q = !b && ledge(), c = chestNear(), x = !c && nearby(); if (c && hit) loot(c); if (x && hit) x.go(); ui.prompt2(b ? 'Get in the boat' : touch ? 'Dive' : '', b ? 'Boat' : 'Dive'); if (other && b) board(b)
-    c ? ui.prompt('E', save.gold === c.i ? 'Open the golden chest' : 'Open the chest', 'Open') : x ? ui.prompt('E', x.label, x.short) : ui.prompt('Space', q ? 'Climb out' : P.under && P.breath < 45 ? 'Swim up for air' : '', ' ')
+    const b = boatNear(P.dir), q = !b && ledge(), c = chestNear(), v = !c && caveNear(), x = !c && !v && nearby(); if (c && hit) loot(c); if (v && hit) goIn(v); if (x && hit) x.go(); ui.prompt2(b ? 'Get in the boat' : touch ? 'Dive' : '', b ? 'Boat' : 'Dive'); if (other && b) board(b)
+    c ? ui.prompt('E', save.gold === c.i ? 'Open the golden chest' : 'Open the chest', 'Open') : v ? ui.prompt('E', 'Swim into the cave', 'Go in') : x ? ui.prompt('E', x.label, x.short) : ui.prompt('Space', q ? 'Climb out' : P.under && P.breath < 45 ? 'Swim up for air' : '', ' ')
   } else if (walking) {
-    const rod = save.item === 'rod', seen = rod && !P.air ? [0.15, 0.5, 0.9].map(aimDir).filter(fishable) : [], burns = seen.length && !hotRod() && seen.every(molten), canFish = seen.length > 0 && !burns
+    const rod = save.item === 'rod', { canFish } = water()
     const b = boat ? null : boatNear(P.dir); ui.prompt2(boat ? 'Get out' : b ? (b.seats[0] ? 'Ride along' : 'Get in the boat') : '', boat ? 'Get out' : 'Boat'); if (other) { if (boat) leaveBoat(); else if (b) board(b) }
-    const door = !boat && !P.air && doors.find((d) => angle(d.d, P.dir) * R < 1.5), use = !boat && !P.air && spots.find((s) => angle(s.d, P.dir) * R < s.r && s.d.clone().sub(P.dir).normalize().dot(P.face) > -0.2)
+    const door = !boat && !P.air && doors.find((d) => angle(d.d, P.dir) * R < 1.5), use = !boat && !P.air && spots.find((s) => (!s.on || s.on()) && angle(s.d, P.dir) * R < s.r && s.d.clone().sub(P.dir).normalize().dot(P.face) > -0.2)
     // facing the water beats a neighbour standing behind you
-    const find = !near && !door && !G.byMouse && (nearby() || pet())
+    const find = !near && !door && !G.byMouse && (digNear() ? { label: 'Dig here', short: 'Dig', go: dig } : nearby() || pet())
     if (near && !P.air && (!canFish || near.dir.clone().sub(P.dir).normalize().dot(P.face) > 0.2)) { ui.prompt('E', `Talk to ${near.name}`, 'Talk'); if (hit) { sfx.ui(); talk(near) } }
-    else if (door && !G.byMouse) { ui.prompt('E', 'Go inside', 'Go in'); if (hit) goIn(door) }
-    else if (use && !G.byMouse) { ui.prompt('E', use.label, use.short); if (hit) use.id === 'board' ? go('today') : use.id === 'boom' ? net.send({ t: 'boom' }) : go('report') }
+    else if (door && !G.byMouse) { const own = door.room === 'cottage', pals = own ? [...crowd.values()].filter((q) => q.id > 0 && q.open).map((q) => [q.id, q.name]) : []; ui.prompt('E', own ? 'Go home' : 'Go inside', 'Go in'); if (pals.length) { ui.prompt2('Visit a friend', 'Visit'); if (other) { pause(() => visit(pals, (id) => { G.visit = id; G.door = door; net.send({ t: 'visit', to: id }) }, resume)) } } if (hit) goIn(door) }
+    else if (use && !G.byMouse) { const say = (v) => (typeof v === 'function' ? v() : v); ui.prompt('E', say(use.label), say(use.short)); if (hit) use.id === 'trip' ? useTrip() : ['bell', 'driftchest'].includes(use.id) ? (usePlace(use.id), persist(), hud()) : ['bed', 'pots', 'taste'].includes(use.id) ? useSpot(use, resume) && pause(() => {}) : use.id === 'board' ? go('today') : use.id === 'boom' ? net.send({ t: 'boom' }) : go('report') }
+    else if (giantNear() && !G.byMouse) { ui.prompt('E', `Throw your line to ${GIANTS[giant.g.k].name}`, 'Throw'); if (hit) { if (!rod) wield('rod'); startHaul(); P.hauled = true; ui.$('banner').hidden = true; G.cast = { to: giantAt().clone(), from: tipAt(), k: 0, metres: 20, power: 1 }; G.fight = null; G.mode = 'haul'; hold = false; bob.visible = line.visible = true; bob.position.copy(tipAt()); sfx.cast() } }
     else if (find) { ui.prompt('E', find.label, find.short); if (hit) find.go() }
     else if (rod) {
-      ui.prompt('E', canFish ? (molten(seen[0]) ? 'Hold to cast into the lava' : 'Hold to cast') : burns ? 'Too hot for this rod' : '', canFish ? 'Cast' : null)
-      if (hit && !P.air) { if (canFish) { G.mode = 'charge'; G.power = 0; G.ct = 0; P.vel.set(0, 0, 0) } else ui.toast(burns ? (save.extras.lavarod ? 'This rod would burn. Pick the obsidian one under Change your look, Rod' : 'This rod would burn. Cole sells an obsidian one that can take it') : 'Face some water to cast', burns ? 4200 : 2200) }
+      castHere(hit)
     } else if (save.item === 'none') ui.prompt('', '', ' ')
     else if (save.item === 'paddle') { ui.prompt('E', '', 'Swing'); if (hit && coolT <= 0) { G.mode = 'swing'; G.ct = 0; G.hit = false; sfx.windup() } }
-    else { ui.prompt('E', '', 'Aim'); if (hit && coolT <= 0) { G.mode = 'aim'; document.body.classList.add('aiming'); if (G.byMouse) grab(); G.ct = 0; P.vel.set(0, 0, 0); camK = Math.min(camK, 0.55); aimUp = 0.08 } }
+    else { ui.prompt('E', '', 'Aim'); if (hit && coolT <= 0) { G.mode = 'aim'; document.body.classList.add('aiming'); if (G.byMouse) grab(); G.ct = 0; P.vel.set(0, 0, 0); camK = Math.min(camK, 0.55); aimUp = clamp(save.first ? -pitch : 0.35 - pitch, -1.3, 1.45) } }
   } else if (G.mode === 'aim') {
     const T = TOOLS[save.item]; G.ct += dt; const k = Math.min(1, G.ct / ({ harpoon: 0.55, bow: 0.6, crossbow: 0.5 }[save.item] || 0.4)); P.face.lerp(camF, 1 - Math.exp(-14 * dt)); flat(P.face, P.dir); pose = 'aim'; pk = aimUp; ui.aim(true, k); ui.prompt2(''); ui.prompt(touch ? '' : 'Esc', touch ? '' : 'Drag to aim, let go to shoot', 'Let go')
     if (!hold) { const ray = V(); cam.getWorldDirection(ray); if (k > 0.35) { const from = at(P.dir, P.h + 1.45).addScaledVector(P.face, 0.55); fire(save.item, from, aimAt(save.item, cam, from, ray, P.dir), true); react(me.a, 'hit', clamp(T.dmg / 90, 0.16, 0.5), at(P.dir, 0).addScaledVector(P.face, 2).normalize(), P.face, P.dir); me.a.flash = me.a.ow = me.a.wince = 0; coolT = T.wait } G.stop(); camK = 0.6 }
@@ -515,16 +601,19 @@ function step(dt) {
   } else if (G.mode === 'wait') {
     pose = 'wait'; ui.prompt(touch ? '' : 'E', touch ? '' : 'Reel in', 'Strike'); G.wait -= dt; G.dip = Math.max(0, G.dip - dt * 3.5)
     const close = clamp(1 - G.wait / 2.4)
-    hunter.show(close > 0); if (close > 0) { const a = t * 0.9, rad = 3.4 * (1 - close) + 0.42 + hunter.len * 0.35, hot = molten(G.cast.to); let hd = offset(G.cast.to, Math.cos(a) * rad, Math.sin(a) * rad); if (hot && angle(hd, region.ember.dir) * R > 2.6) hd = offset(region.ember.dir, Math.cos(a) * 2.6, Math.sin(a) * 2.6); hunter.face.copy(hunt.lengthSq() ? hd : G.cast.to).sub(hunt.lengthSq() ? hunt : hd); if (hunter.face.lengthSq() < 1e-9) hunter.face.copy(G.cast.to).sub(hd); hunt.copy(hd); hunter.dir = hd; hunter.h = hot ? LAVA + lerp(-0.7, -0.05, close) : Math.max(height(hd) + 0.2, lerp(-1.7, -0.3 - hunter.len * 0.13, close)); hunter.place(U.uLight.value); if (hot) hunter.s.visible = false; hunter.beat(dt, 1) }
+    hunter.show(close > 0); if (close > 0) { const a = t * 0.9, rad = 3.4 * (1 - close) + 0.42 + hunter.len * 0.35, hot = molten(G.cast.to); let hd = offset(G.cast.to, Math.cos(a) * rad, Math.sin(a) * rad); if (hot && angle(hd, region.ember.dir) * R > 2.6) hd = offset(region.ember.dir, Math.cos(a) * 2.6, Math.sin(a) * 2.6); hunter.face.copy(hunt.lengthSq() ? hd : G.cast.to).sub(hunt.lengthSq() ? hunt : hd); if (hunter.face.lengthSq() < 1e-9) hunter.face.copy(G.cast.to).sub(hd); hunt.copy(hd); hunter.dir = hd; hunter.h = hot ? LAVA + lerp(-0.7, -0.05, close) : Math.max(height(hd) + 0.2, lerp(-1.7, -0.3 - hunter.len * 0.13, close)); if (level(G.cast.to) && !hot) hunter.h = level(G.cast.to) - 0.7; hunter.place(U.uLight.value); if (hot || level(G.cast.to)) hunter.s.visible = false; hunter.beat(dt, 1) }
     if (hit) { ui.toast(close > 0 ? 'Too soon, you scared it' : 'Reeled in'); sfx.plop(); splash(G.cast.to, 5, 0.5); G.stop() }
     else if (G.wait <= 0) {
       if (G.nib-- > 0) { G.dip = 0.45; sfx.nibble(); ring(G.cast.to, 0.35); G.wait = 0.55 + Math.random() * 1.1 }
-      else { G.mode = 'bite'; G.biteT = 0; G.bite = 1.45 - G.f.rare * 0.1; sfx.bite(); splash(G.cast.to, 16); if (touch) navigator.vibrate?.(60) }
+      else { G.mode = 'bite'; G.biteT = 0; G.bite = easyFish.on ? 3 : 1.45 - G.f.rare * 0.1; sfx.bite(); splash(G.cast.to, 16); if (touch) navigator.vibrate?.(60) }
     }
   } else if (G.mode === 'bite') {
     pose = 'wait'; bangOn = true; G.dip = 1.4; G.bite -= dt; G.biteT += dt; ui.prompt('E', 'Strike!', 'Strike!')
     if (hit) hook(); else if (G.bite <= 0) { ui.toast('It got away. Strike when the float goes under'); G.stop() }
   } else if (G.mode === 'reel') { pose = 'reel'; pk = G.fight.tension; ui.prompt('', '', 'Reel'); pull(G.fight, dt) }
+  else if (G.mode === 'haul') { // your end of the giant
+    pose = 'reel'; ui.prompt('', '', 'Pull'); ui.prompt2(''); const h = haul(dt, hold); if (!h || h.gone) { if (h) ui.toast('Too far away. Your line slipped off'); G.stop() } else if (h.snap) { sfx.snap?.(); nudge(0.7); ui.toast('Your line snapped. Tie a new one and throw it again', 3200); G.stop() }
+    else { pk = h.tension; G.cast.to.copy(giantAt()); const to = flat(giantAt().clone().sub(P.dir), P.dir); P.face.lerp(to, 1 - Math.exp(-5 * dt)); flat(P.face, P.dir); bob.position.lerp(jaw(), 1 - Math.exp(-7 * dt)); ui.haul(h); G.fight = { run: h.run, sway: 0, leap: 0, tension: h.tension } } }
   else if (G.mode === 'show') pose = 'show'
   else if (G.mode === 'down') { pose = 'down'; ui.prompt(''); ui.prompt2('') }
   else if (G.mode === 'drown') { ui.prompt(''); ui.prompt2(''); [pose, pk] = drowning(dt) }
@@ -534,8 +623,9 @@ function step(dt) {
 
   if (G.mode === 'wait' || G.mode === 'bite' || G.mode === 'reel') {
     const d = bobDir(); stand(bob, d, R + level(d) + 0.04 + Math.sin(t * 2.4) * 0.03 - (G.mode === 'reel' ? 0.05 : G.dip * 0.22), P.face); U.uBob.value.set(d.x * R, d.y * R, d.z * R, G.mode === 'wait' ? 0.45 + G.dip : 1)
-    if (G.mode === 'reel') { hunter.show(true); const a = Math.cos(G.fight.sway) > 0 ? 1 : -1, side = V().crossVectors(P.face, P.dir); hunter.dir = d; hunter.face.copy(side.multiplyScalar(a).add(P.face)); hunter.h = G.fight.hot ? LAVA - 0.02 : Math.max(height(d) + 0.12, -0.22 - hunter.len * 0.12); { const L = G.fight.leap > 0 ? 1 - G.fight.leap / 0.95 : 0; hunter.tilt = L ? (L - 0.5) * 2 : 0; if (L) hunter.h = level(d) - 0.3 + Math.sin(L * Math.PI) * (1 + Math.min(1.3, hunter.len)) } hunter.place(U.uLight.value); if (G.fight.hot) hunter.s.visible = false; hunter.beat(dt, G.fight.leap > 0 ? 4 : G.fight.run ? 3.2 : 1.6); if (G.fight.run && Math.random() < dt * 14) splash(d, 3, 0.8) }
+    if (G.mode === 'reel') { hunter.show(!G.fight.haul); const a = G.fight.run ? G.fight.dir : Math.cos(G.fight.sway) > 0 ? 1 : -1, side = V().crossVectors(P.face, P.dir); hunter.dir = d; hunter.face.copy(side.multiplyScalar(a).add(P.face)); hunter.h = G.fight.hot ? LAVA - 0.02 : Math.max(height(d) + 0.12, -0.22 - hunter.len * 0.12); { const L = G.fight.leap > 0 ? 1 - G.fight.leap / 0.95 : 0; if (G.fight.stuck) hunter.h = Math.max(height(d) + 0.1, -1.4 - hunter.len * 0.1); hunter.tilt = L ? (L - 0.5) * 2 : 0; if (L) hunter.h = level(d) - 0.3 + Math.sin(L * Math.PI) * (1 + Math.min(1.3, hunter.len)) } if (level(d) && !G.fight.hot && !(G.fight.leap > 0)) hunter.h = level(d) - 0.7; hunter.place(U.uLight.value); if (level(d)) hunter.s.visible = false; hunter.beat(dt, G.fight.leap > 0 ? 4 : G.fight.run ? 3.2 : 1.6); if (G.fight.run && Math.random() < dt * 14) splash(d, 3, 0.8) }
   }
+  snags(G.mode === 'reel' && !(level(G.cast.to) > 1) ? G.fight : null, G.cast?.to, dt)
   const bp = bangOn ? bob.position.clone().addScaledVector(P.dir, 0.5).project(cam) : null; ui.bang(bp && { x: (bp.x * 0.5 + 0.5) * innerWidth, y: (-bp.y * 0.5 + 0.5) * innerHeight })
   aimOk.visible = aimNo.visible = false
   if (G.mode === 'charge') { const d = aimDir(G.power), ok = fishable(d), a = ok ? aimOk : aimNo; a.visible = true; stand(a, d, R + (ok ? level(d) + 0.05 : ground(d).h + 0.1), P.face) }
@@ -554,7 +644,7 @@ function step(dt) {
     updateShoal(dt, U.uLight.value); updateTreasure(dt)
     updateBoats(dt, t); updateFlock(dt, G.now, P.mid); updateAnimals(dt); if (started) updateForage(dt)
   } else { hideShoal(); hideAnimals(); hideForage(); for (const b of flock) if (b.b) b.b.g.visible = false }
-  G.saying = saying(dt); ownSign(); updateFx(dt); if (started) { updateDangers(dt); updateEvents(dt); forceSign() } updateCrowd(dt, t); updateShots(dt); updateSplash(dt); updateTown(dt); updateVoice(dt); festival(); if (started) tellWorld(dt)
+  G.saying = saying(dt); ownSign(); updateFx(dt); if (started) { updateDangers(dt); updateEvents(dt); forceSign(); updateRivals(dt) } if (!P.room) updateAdrift(dt); foeSign(); updateCrowd(dt, t); updateShots(dt); updateSplash(dt); updateTown(dt); updateHaven(dt); updatePlaces(dt); updateSeason(dt); updateGiants(dt); teach(); updateVoice(dt); festival(); if (started) tellWorld(dt)
 
   // --- light, water, sound ---
   const L = U.uLight.value, e = P.dir.dot(U.uSun.value); L.copy(U.uSun.value).addScaledVector(P.dir, -e).addScaledVector(P.dir, 0.6 + Math.abs(e)).normalize()
@@ -572,12 +662,12 @@ let lastS = null, forceTold = ''
 function forceSign() { const p = G.power1 && POWERS[G.power1.id], left = Math.ceil(forceT - G.t), k = p ? `${G.power1.id}${Math.max(0, left)}` : ''; if (k === forceTold) return; forceTold = k; ui.force(p?.name, left > 0 ? `${left}` : 'Ready', p ? '#' + p.col.toString(16).padStart(6, '0') : '') }
 function ownSign() { document.body.classList.toggle('steer', steering()); const e = ui.$('selfspk'), v = !!G.saying && !seeing() && started; if (e.hidden === v) e.hidden = !v; if (!v) return; const p = at(P.dir, P.h + (P.boat ? 1.8 : 2.15)).project(cam); e.style.transform = `translate(${(p.x * 0.5 + 0.5) * innerWidth}px,${(0.5 - p.y * 0.5) * innerHeight}px) translate(-50%,-100%)` }
 // your own eyes: the body steps out of the picture, what you hold stays in it
-const seeing = () => (save.first || G.spy) && started && ['walk', 'charge', 'fly', 'wait', 'bite', 'reel', 'aim', 'swing'].includes(G.mode)
+const seeing = () => (save.first || G.spy) && started && ['walk', 'charge', 'fly', 'wait', 'bite', 'reel', 'haul', 'aim', 'swing'].includes(G.mode)
 let bodyOn = true, bodyFor = null; const HID = 9
 function showBody(v) { const a = me.a, near = indoors() && cam.position.distanceTo(at(P.dir, P.h + 1.5)) < 1.25; v &&= !near; if (v === bodyOn && bodyFor === a.dressed) return; bodyOn = v; bodyFor = a.dressed; const walk = (o, held) => { held ||= o === a.hand; if (o.isMesh && !held) { if (!v) { o.userData.mask ??= o.layers.mask; o.layers.set(HID) } else if (o.userData.mask != null) { o.layers.mask = o.userData.mask; delete o.userData.mask } } for (const c of o.children) walk(c, held) }; walk(a.root, false) }
 let festCall = ''
 function festival() { // the contest's own corner of the screen
-  const F = started && !P.room ? G.fest : null; if (F?.s === 'end' && net.now() > G.festGone) G.fest = null; if (!F) { if (festCall) { festCall = ''; ui.fest(null) } return }
+  const F = started && !P.room ? G.fest : null; if (F?.s === 'end' && net.now() > G.festGone) { G.fest = null; rivals(null) } if (!F) { if (festCall) { festCall = ''; ui.fest(null) } return }
   const left = Math.max(0, Math.ceil((F.s === 'on' ? F.end : F.start) - net.now())), key = `${F.s}${left}${JSON.stringify(F.top)}${F.me?.cm}`; if (key === festCall) return; festCall = key
   ui.fest({ s: F.s, at: region[F.at].name, left, top: F.top.map((q) => ({ ...q, n: q.id === net.id ? 'You' : q.n })), me: F.me && F.me.r > 3 ? `You are ${ORD(F.me.r)}, ${F.me.cm} cm` : F.me ? '' : F.s === 'on' ? 'Nothing from you yet' : '' })
 }
@@ -591,16 +681,25 @@ function loot(c) {
 }
 function minimap(dt) {
   const m = []; for (const d of doors) m.push({ d: d.d, c: '#8a5a38', sq: 1 }); for (const b of boats) if (b !== P.boat && !b.off) m.push({ d: b.dir, c: '#2f8a9a', r: 3.6, rim: b === P.last && angle(b.dir, P.dir) * R < 140 }); for (const n of npcs) m.push({ d: n.dir, c: '#cf4a38', r: 4 }); for (const q of crowd.values()) if (q.dir && !q.room) m.push({ d: q.dir, c: '#8a4cc0', r: 4.4 })
-  m.push(...chestMarks()); const gold = goldDir(); if (gold) m.push({ d: gold, c: '#c03a28', r: 4.6, rim: true }); const go = target(); if (go) m.push({ d: go, c: '#f6b820', r: 6, rim: true }); drawMap(ui.$('map').firstElementChild, dt, camF, m); ui.north(north(camF))
+  m.push(...chestMarks()); const gold = goldDir(); if (gold) m.push({ d: gold, c: '#c03a28', r: 4.6, rim: true }); if (hidden()) m.push({ d: digSpot(), c: '#c03a28', r: 4.6, rim: true }); const go = target(); if (go) m.push({ d: go, c: '#f6b820', r: 6, rim: true }); drawMap(ui.$('map').firstElementChild, dt, camF, m); ui.north(north(camF))
 }
-function bobDir() { if (G.mode !== 'reel') return G.cast.to; const F = G.fight, k = clamp(F.dist, 0, 1.15), s = V().crossVectors(flat(G.cast.to.clone().sub(P.dir), P.dir), P.dir), d = P.dir.clone().multiplyScalar(R).addScaledVector(G.cast.to.clone().sub(P.dir).multiplyScalar(R), 0.25 + 0.75 * k).addScaledVector(s, Math.sin(F.sway) * 1.1 * k).normalize(); if (F.hot) { for (let i = 0; i < 20 && !molten(d); i++) d.lerp(G.cast.to, 0.12).normalize(); return d } return fishable(d) || k < 0.3 ? d : G.cast.to }
+function bobDir() { if (G.mode !== 'reel') return G.cast.to; const F = G.fight, k = clamp(F.dist, 0, 1.15), s = V().crossVectors(flat(G.cast.to.clone().sub(P.dir), P.dir), P.dir), d = P.dir.clone().multiplyScalar(R).addScaledVector(G.cast.to.clone().sub(P.dir).multiplyScalar(R), 0.25 + 0.75 * k).addScaledVector(s, (F.lat * REACHES + Math.sin(F.sway) * 0.4) * (0.35 + 0.65 * k)).normalize(); if (F.hot) { for (let i = 0; i < 20 && !molten(d); i++) d.lerp(G.cast.to, 0.12).normalize(); return d } return fishable(d) || k < 0.3 ? d : G.cast.to }
+function pulledUp(F) { // not a fish at all
+  splash(bobDir(), 24, 1.4); nudge(0.4); sfx.pick(); G.stop(); learn(10); const got = landed(F.haul); persist(); hud(); if (got.toast) return ui.toast(got.toast, 4600)
+  prizes([got.card], () => { if (got.read) { ui.talk('Edda', got.read, 3, resume); if (hidden()) told2('Edda remembers now. Look by the campfire at Maple Mirror') } else resume() })
+}
 function land(F) {
-  const f = F.f, cm = F.cm, mut = F.mut, price = worth(f, cm, mut), old = save.log[f.id], best = !old || cm > old.best, full = save.bag.length >= bagSize(save.gear)
-  splash(bobDir(), 34, 1.7); hitstop(0.1, 0.12); punch(3.4); nudge(0.5); sfx.set(1.2); G.stop(); G.mode = 'show'; camK = 0.1; sfx.win(!old || f.rare > 2 || !!mut); G.shown = [f.id, cm, mut]; gain('power', 6 + f.rare * 7); if (mut) burst(at(P.dir, P.h + 2.2), P.dir, 34, { pow: 4, s: 0.13, c: { gold: 0xffc93a, glow: 0x8fffc8, rainbow: 0xff9ad0 }[mut] || 0xcfe0ff }); if (!old || f.rare > 1) sfx.hoot(save.look.gender)
-  save.log[f.id] = { n: (old?.n || 0) + 1, best: Math.max(cm, old?.best || 0), ...((old?.m || mut) && { m: { ...old?.m, ...(mut && { [mut]: 1 }) } }) }; if (!full) save.bag.push({ k: 'fish', id: f.id, cm, price, ...(mut && { m: mut }) }); caught(f); tally({ t: 'fish', f, cm, part: partAt(P.dir) }); const won = finish(); persist(); hud(); net.send({ t: 'caught', f: f.id, cm, m: mut })
-  showFish = holdUp(me.a, f, cm, mut, innerWidth < innerHeight ? 0.54 : 0.78)
-  ui.card(f, { cm, isNew: !old, best, full, mut, perfect: F.perfect, price }, () => { showFish.drop(); showFish = null; G.shown = null; if (G.mode === 'show') G.mode = 'walk'; camK = 0.15; if (won.length) setTimeout(() => { if (G.mode === 'walk') prizes(won, resume) }, 350) })
+  const f = F.f, cm = F.cm, mut = F.mut, old = save.log[f.id], best = !old || cm > old.best, had = starsOf(f, old)
+  const log = save.log[f.id] = { n: (old?.n || 0) + 1, best: Math.max(cm, old?.best || 0), ...((old?.m || mut) && { m: { ...old?.m, ...(mut && { [mut]: 1 }) } }) }, now = starsOf(f, log), fresh3 = now.filter((s, i) => s && !had[i]).length, price = Math.round(worth(f, cm, mut) * (1 + now.filter(Boolean).length * 0.1) * (F.bonus || 1))
+  splash(bobDir(), 34, 1.7); hitstop(0.1, 0.12); punch(3.4); nudge(0.5); sfx.set(1.2); G.stop(); sfx.win(!old || f.rare > 2 || !!mut); gain('power', 6 + f.rare * 7); learn(8 + f.rare * 9); if (mut) burst(at(P.dir, P.h + 2.2), P.dir, 34, { pow: 4, s: 0.13, c: { gold: 0xffc93a, glow: 0x8fffc8, rainbow: 0xff9ad0 }[mut] || 0xcfe0ff }); if (!old || f.rare > 1) sfx.hoot(save.look.gender)
+  if (teaching()) taught(brought()); save.bag.push({ k: 'fish', id: f.id, cm, price, ...(mut && { m: mut }) }); caught(f); tally({ t: 'fish', f, cm, part: partAt(P.dir) }); const won = finish(), more = () => { if (won.length) setTimeout(() => { if (G.mode === 'walk') prizes(won, resume) }, 350) }
+  if (fresh3) { const n = fresh3 * (10 + f.rare * 10); save.coins += n; starPrize(`${f.name}: ${now.filter(Boolean).length} of 3 stars. ${n} coins`) } persist(); hud(); net.send({ t: 'caught', f: f.id, cm, m: mut })
+  if (old) { ui.toast(`${mut ? `${MUTS[mut].name} ` : ''}${f.name}, ${cm} cm${best ? ', your biggest yet' : ''}. Worth ${price} coins`, 3400); packed(); return more() } // one you know goes straight into the bag, and you can cast again
+  G.mode = 'show'; camK = 0.1; G.shown = [f.id, cm, mut]; showFish = holdUp(me.a, f, cm, mut, innerWidth < innerHeight ? 0.54 : 0.78)
+  ui.card(f, { cm, mut, perfect: F.perfect, price }, () => { showFish?.drop(); showFish = null; G.shown = null; if (G.mode === 'show') G.mode = 'walk'; camK = 0.15; packed(); more() })
 }
+// stars add up over the whole log, and every so many pay a prize
+function starPrize(x) { const n = starCount(save.log); setTimeout(() => ui.toast(x, 3800), 500); told2(x); while (save.starred < STAR_PRIZES.length && n >= STAR_PRIZES[save.starred][0]) { const [k, c] = STAR_PRIZES[save.starred++]; save.coins += c; setTimeout(() => { sfx.win(true); ui.toast(`${k} stars in your log! ${c} coins`, 4600) }, 900) } }
 // the title is a live scene: the angler casts off the end of the quay every so often
 function titleCast(t) {
   const c = (t + 2.4) % 14, to = (G.cast ??= { from: V(), to: offset(P.dir, 0.1, 4.3) }).to, T0 = 1.3, T1 = 1.95, T2 = 13.2
@@ -612,10 +711,11 @@ function titleCast(t) {
   else { const k = (c - T2) / (14 - T2); bob.position.lerpVectors(far, me.a.tip.getWorldPosition(V()), k); return { pose: 'reel', pk: 0.4 } }
   return { pose: 'wait', pk: 0 }
 }
+const nextGiant = () => { const t = net.now() - GIANT.first; return t < 0 ? -t : GIANT.every - t % GIANT.every }
 const tipAt = () => (me.a.tip ? me.a.tip.getWorldPosition(V()) : at(P.dir, P.h + 1.4))
 function drawLine() {
   if (!line.visible || !me.a.tip) return
-  me.a.root.updateWorldMatrix(true, true); hang(line, tipAt(), bob.position.clone().addScaledVector(P.dir, 0.24), P.dir, G.mode === 'reel' ? 0.5 * (1 - G.fight.tension) : G.mode === 'fly' ? 0.1 : 0.75)
+  me.a.root.updateWorldMatrix(true, true); hang(line, tipAt(), bob.position.clone().addScaledVector(P.dir, 0.24), P.dir, G.mode === 'reel' || G.mode === 'haul' ? 0.5 * (1 - (G.fight?.tension || 0)) : G.mode === 'fly' ? 0.1 : 0.75)
 }
 
 // ---------- camera ----------
@@ -672,9 +772,9 @@ function camera(dt, snap) {
   const p = V(), l = V(), u = V(); G.cut = snap; const was = G.rigid; G.rigid = false; wantCamera(p, l, u); if (G.rigid) snap = true; else if (was) camK = Math.max(camK, 0.3); camK = Math.min(1, camK + dt * 0.55)
   const k = snap ? 1 : 1 - Math.exp(-lerp(1.6, G.mode === 'aim' ? 26 : 14, camK * camK) * dt); cp.lerp(p, k); ct.lerp(l, k); cu.lerp(u, k).normalize()
   let wide = (cam.aspect < 0.8 ? 64 : 50) + (G.mode === 'walk' && !P.boat ? clamp((P.speed - 5) / 3) * 4 : 0) + (P.under ? 6 : 0) + (G.rigid && !G.spy ? 16 : 0) ; if (G.spy) wide = G.lens; feel.kick = Math.abs(feel.kick) < 0.02 ? 0 : feel.kick * Math.exp(-9 * dt); if (Math.abs(fov - wide) > 0.005 || cam.fov !== fov - feel.kick) { fov = lerp(fov, wide, G.spy ? 1 - Math.exp(-11 * dt) : snap ? 1 : 1 - Math.exp(-4 * dt)); cam.fov = fov - feel.kick; cam.updateProjectionMatrix() }
-  cam.position.copy(cp); if (indoors()) keepIn(P.room, cam.position); if (shake > 0) { const s = shake * shake * 0.5; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; cam.position.z += (Math.random() - 0.5) * s } cam.up.copy(cu)
+  cam.position.copy(cp); if (indoors()) keepIn(P.room, cam.position); if (shake > 0) { const s = shake * shake * 0.5 * save.opt.shake; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; cam.position.z += (Math.random() - 0.5) * s } cam.up.copy(cu)
   if (G.dread > 0 && !G.spy) { const w = Math.sin(G.t * 0.83) * 0.7 + Math.sin(G.t * 1.37 + 1) * 0.3; tmp.crossVectors(cu, V().copy(ct).sub(cp)).normalize(); cam.up.addScaledVector(tmp, w * G.dread * (P.boat ? 0.075 : 0.03)) } // a heavy sea under you
-  cam.lookAt(ct); if (feel.shake > 0.01 && !G.spy) { const T = performance.now() / 1000, k = feel.shake * feel.shake; feel.shake *= Math.exp(-7.5 * Math.min(0.05, Math.max(dt, 0.004))); cam.rotateX(Math.sin(T * 83) * 0.011 * k); cam.rotateY(Math.sin(T * 71 + 2) * 0.011 * k); cam.rotateZ(Math.sin(T * 59 + 1) * 0.008 * k); cam.translateX(Math.sin(T * 97) * 0.03 * k); cam.translateY(Math.sin(T * 89 + 3) * 0.03 * k) } cam.updateMatrixWorld()
+  cam.lookAt(ct); if (feel.shake > 0.01 && !G.spy) { const T = performance.now() / 1000, k = feel.shake * feel.shake * save.opt.shake; feel.shake *= Math.exp(-7.5 * Math.min(0.05, Math.max(dt, 0.004))); cam.rotateX(Math.sin(T * 83) * 0.011 * k); cam.rotateY(Math.sin(T * 71 + 2) * 0.011 * k); cam.rotateZ(Math.sin(T * 59 + 1) * 0.008 * k); cam.translateX(Math.sin(T * 97) * 0.03 * k); cam.translateY(Math.sin(T * 89 + 3) * 0.03 * k) } cam.updateMatrixWorld()
 }
 // pictures for the log, the bag and the store
 {
@@ -686,7 +786,8 @@ function camera(dt, snap) {
   const shot = (id, q, { turn = 0.5, tip = 0.32, lean = 0, rod } = {}) => { const g = new THREE.Group(), b = new THREE.Box3().setFromObject(q), o = new THREE.Group(), c = b.getCenter(V()), s = b.getSize(V()); q.position.sub(c); o.add(q); o.rotation.set(tip, turn, lean, 'XYZ'); g.add(o); if (rod) { o.rotation.set(0, 0.35, -0.9); o.scale.set(3.4, 1, 3.4); q.position.y += s.y * 0.27; return snap(id, g, 178 / s.y * 1.9) } g.updateMatrixWorld(true); const z = new THREE.Box3().setFromObject(o).getSize(V()); snap(id, g, Math.min(262 / Math.max(z.x, 0.01), 164 / Math.max(z.y, 0.01))) }
   const S = (f) => { const B = new Builder(); f(B); return new THREE.Mesh(B.build(), plain) }, leanTool = { turn: 0.35, tip: 0, lean: -0.9 }
   shot('rod', one(RODS[0].model), { rod: 1 }); for (const [k, t] of Object.entries(TOOLS)) shot(k, one(t.model), k === 'bow' ? { ...leanTool, turn: 1.45 } : leanTool)
-  for (const k in ITEMS) shot(k, one(k), { tip: 0.5 }); for (const k of ANIMALS) shot(k.id, one(k.id), { turn: 0.9, tip: 0.12 })
+  for (const k in FURN) if (k !== 'tank' && k !== 'bigtank') shot(`f_${k}`, piece(FURN[k]), { turn: FURN[k].wall ? 0.25 : 0.55, tip: FURN[k].wall ? 0 : 0.28 }); for (const k of ['tank', 'bigtank']) shot(`f_${k}`, tank(1, [[FISH[0]], [FISH[8]]].slice(0, k === 'tank' ? 1 : 2)), { turn: 0.4, tip: 0.2 })
+  for (const k in ITEMS) shot(k, MADE[k] ? MADE[k]() : one(k), k === 'brasskey' ? { tip: 0.1, lean: 0.6, turn: 0.2 } : k === 'skewer' || k === 'carrot' ? { tip: 0, lean: -0.8 } : k === 'sunflower' ? { tip: 0, turn: 0.2 } : { tip: 0.5 }); for (const k of ANIMALS) shot(k.id, one(k.id), { turn: 0.9, tip: 0.12 })
   shot('scroll', one('scroll')); shot('t_pirate', one('t_pirate', { 1: 0x2c2a3a })); shot('t_frog', one('t_frog', { 1: 0x7ab04a }))
   // gear without a model of its own: a spool of line, a lure, the bag, an oar and a raincoat
   shot('g_line', S((B) => B.add('cyl', 0xe8eef2, T(0, 0, 0, 0, 0, 0, 0.3, 0.34, 0.3)).add('cyl', 0xcf4a38, T(0, 0.22, 0, 0, 0, 0, 0.42, 0.09, 0.42)).add('cyl', 0xcf4a38, T(0, -0.22, 0, 0, 0, 0, 0.42, 0.09, 0.42))), { tip: 0.5, lean: 0.35 }); shot('g_lure', S((B) => B.add('ball', 0xf6c453, T(0, 0, 0, 0, 0, 0, 0.5, 0.2, 0.2)).add('ball', 0xcf4a38, T(0.18, 0.02, 0, 0, 0, 0, 0.32, 0.19, 0.19)).add('ball', 0x2a3048, T(0.27, 0.05, 0.085, 0, 0, 0, 0.05)).add('cone', 0xcf4a38, T(-0.33, 0, 0, 0, 0, -1.57, 0.14, 0.2, 0.05)).add('tor', 0x8a93a8, T(-0.02, -0.2, 0, 0, 0, 0, 0.09))), { turn: 0.3 })
@@ -701,10 +802,10 @@ function camera(dt, snap) {
 cp.set(0, 0, 0); G.mode = 'title'; step(1 / 60); camera(0, true); world.garden(P.dir, 999)
 
 function begin() {
-  if (started) return; started = true; setTimeout(warmMap, 4000); audio.start(); sfx.ui(); dawn(); G.stop(); camK = 0; ui.begin(); hud(); ui.$('chat').hidden = !save.chat
+  if (started) return; started = true; begun(); setTimeout(warmMap, 4000); audio.start(); sfx.ui(); dawn(); G.stop(); camK = 0; ui.begin(); hud(); ui.$('chat').hidden = !save.chat
   { const w = finish(); if (w.length) { persist(); setTimeout(() => { if (G.mode === 'walk' && !ui.panel) prizes(w, resume) }, 4500) } }
-  connect(() => ({ name: save.name, look: save.look, key: save.secret })).then((on) => { if (on) ui.line('', crowd.size ? `${crowd.size} other ${crowd.size === 1 ? 'player is' : 'players are'} here` : 'You are the first one here', 'news') }); persist()
-  setTimeout(() => ui.toast(touch ? 'Left thumb walks, right thumb looks' : 'WASD to walk, drag to look or press Ctrl, Shift to run, Space to jump', 5500), 2600)
+  connect(() => ({ name: save.name, look: save.look, key: save.secret })).then((on) => { if (on) ui.line('', others() ? `${others()} other ${others() === 1 ? 'player is' : 'players are'} here` : 'You are the first one here', 'news') }); persist()
+  if (!lesson.on) setTimeout(() => ui.toast(touch ? 'Left thumb walks, right thumb looks' : 'WASD to walk, drag to look or press Ctrl, Shift to run, Space to jump', 5500), 2600)
 }
 // phones play sideways: ask the phone to turn by itself. Where it will not, a sign asks the player (see #turn)
 function sideways() { if (!touch) return; const lock = () => screen.orientation?.lock?.('landscape').catch(() => {}); const d = document.documentElement; try { d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock) : lock() } catch { lock() } }
@@ -716,7 +817,7 @@ let last = performance.now()
 const draw = () => { if (!indoors()) { world.cull(P.dir); world.garden(P.dir, 1) } render() }
 const render = () => rr.render(scene, cam, at(P.dir, P.h))
 function loop(now) { requestAnimationFrame(loop); const dt = clamp((now - last) / 1000, 0, 0.1); tune(now - last); const slow = feel.stop > 0 ? feel.slow : 1; feel.stop -= dt; last = now; step(dt * slow)
-  const map = ui.panel && G.panel === 'map'; if (!map) { behind = false; draw() } else if (!behind) { behind = true; draw() } } // while the big map covers the screen the world behind it stands still, so the map gets all the power
+  draw() }
 // If frames are slow, try a lower resolution; keep it only when it actually helps.
 const perf = { n: 0, sum: 0, prev: 0, done: false, f: 0, t: 0 }; applyPicture()
 function tune(ms) {
@@ -734,4 +835,4 @@ requestAnimationFrame(loop); ui.ready(); if (!save.quiet) setTimeout(() => { if 
 { const told = new Set(), tell = (e, at) => { const x = String(e?.message || e || '').slice(0, 300); if (!x || told.has(x) || told.size > 9) return; told.add(x); net.send({ t: 'oops', x, at: String(at || '').slice(0, 120) }) }, spot = (e) => /[\w.-]+\.js[^:]*:\d+:\d+/.exec(e?.stack || '')?.[0]
   addEventListener('error', (e) => { if (e.message) tell(e.message, spot(e.error) || `${(e.filename || '').split('/').pop()}:${e.lineno}`) }); addEventListener('unhandledrejection', (e) => tell(e.reason, spot(e.reason))) }
 
-if (import.meta.env.DEV) window.__game = { one, parts, jolt, react, ui,  eventSpot, bitesNow, specialAt, zones, herd, ev, dev, nearby, useForce, craft, useItem, boost, stat, give, setBait, teleport, firstPerson, keepIn, setEvent, camP: () => pitch, target, drown, chests, openChest, unlock, boom, jobs, page, pay, tally, notice, picture, forecast, pickFish, talk, bites, wake: (v) => (zoom = v), G, goal, P, U, save, npcs, step, draw, region, offset, ground, height, fishable, watersAt, regionAt, platformAt, camF, cam, rr, scene, world, angle, keys, begin, land, me, FISH, BIRDS, colliders, doors, spots, boats, flock, where, crowd, net, ui, wx, ledge, hunter, shoal, slots, sink: (v) => (sink = v), go, goIn, goOut, board, leaveBoat, wield, store, put, hook, tidy, voice, voiceOn, muted, press, release, alt: () => (alt = true), skip: (s) => (G.shift = (G.shift || 0) + s), aim: (v) => (aimUp = v), shut: () => ui.close(), snap: () => camera(0, true), look: (p, z) => { pitch = p; zoom = z }, thing, esc }
+if (import.meta.env.DEV) window.__game = { quarry, floats, stopped, fragile, one, parts, jolt, react, ui,  eventSpot, bitesNow, specialAt, zones, herd, ev, dev, nearby, giant, trip, giantAt, giantNear, stopAt, isle, ISLE, isleIn, caveNear, pools, house, cottage, decorate, furnish, stock, cook, tellHouse, refresh, useForce, craft, useItem, boost, stat, give, setBait, teleport, firstPerson, keepIn, setEvent, camP: () => pitch, target, drown, chests, openChest, unlock, boom, jobs, page, pay, tally, notice, picture, forecast, pickFish, talk, bites, wake: (v) => (zoom = v), G, goal, P, U, save, npcs, step, draw, region, offset, ground, height, fishable, watersAt, regionAt, platformAt, camF, cam, rr, scene, world, angle, keys, begin, land, me, FISH, BIRDS, colliders, doors, spots, boats, flock, where, crowd, net, ui, wx, ledge, hunter, shoal, slots, sink: (v) => (sink = v), go, goIn, goOut, board, leaveBoat, wield, store, put, hook, tidy, voice, voiceOn, muted, press, release, alt: () => (alt = true), skip: (s) => (G.shift = (G.shift || 0) + s), aim: (v) => (aimUp = v), shut: () => ui.close(), snap: () => camera(0, true), look: (p, z) => { pitch = p; zoom = z }, thing, esc }

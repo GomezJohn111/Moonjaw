@@ -63,8 +63,11 @@ export function outfit(n) {
     return { scene: g.scene, map: c, nrm: b, ref: sum.map((s) => new THREE.Vector3(...s.slice(0, 3).map((v) => Math.max(0.004, v / (s[3] || 1))))) }
   })().catch((e) => { delete worn[n]; throw e }))
 }
+// a fish in the colours of another: hue is what to multiply by at the head and at the tail
+export function dye(g, [a, b]) { const P = g.attributes.position, n = P.count, t = new Float32Array(n * 3); g.computeBoundingBox(); const q = g.boundingBox, X = q.max.x - q.min.x >= q.max.z - q.min.z, lo = X ? q.min.x : q.min.z, L = X ? q.max.x - lo : q.max.z - lo; for (let i = 0; i < n; i++) { const u = ((X ? P.getX(i) : P.getZ(i)) - lo) / L, k0 = X ? 1 - u : u, k = Math.min(1, Math.max(0, k0 * 1.5 - 0.25)); for (let j = 0; j < 3; j++) t[i * 3 + j] = b[j] + (a[j] - b[j]) * k } g.setAttribute('aTint', new THREE.BufferAttribute(t, 3)); return g }
+export const cousins = (list) => { for (const f of list) if (f.like) parts[f.id] = { ...parts[f.like], hue: f.hue } }
 // one model as its own mesh
-export function one(name, tint) { const p = parts[name], g = fx(p.geo.clone()); if (tint) paint(g.attributes.aTint.array, g.attributes.aFx.array, 0, p.cls, tint); return new THREE.Mesh(g, mats[p.sheet]) }
+export function one(name, tint) { const p = parts[name], g = fx(p.geo.clone()); if (p.hue) dye(g, p.hue); if (tint) paint(g.attributes.aTint.array, g.attributes.aFx.array, 0, p.cls, tint); return new THREE.Mesh(g, mats[p.sheet]) }
 export function paint(T, F, at, cls, tint) {
   for (let i = 0; i < cls.length; i++) { const c = cls[i], h = tint[c] ?? 0xffffff, j = (at + i) * 3; T[j] = h >> 16; T[j + 1] = (h >> 8) & 255; T[j + 2] = h & 255; F[(at + i) * 2] = c === 5 ? 255 : 0; F[(at + i) * 2 + 1] = c === 6 ? 255 : 0 }
 }

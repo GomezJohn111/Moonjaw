@@ -1,27 +1,33 @@
 // Every sound is synthesised, so there are no audio files to load.
-let doom, dreadful = 0, ac, out, wet, sea, rain, gale, roof, muted = false, buf, drops = 0, indoors = false
+let doom, dreadful = 0, ac, out, fxOut, music, world, wet, sea, rain, hush, gale, roof, muted = false, vol = { all: 1, music: 1, world: 1, fx: 1 }, buf, drops = 0, indoors = false
 export function start() {
   if (ac) return ac.resume()
   ac = new (window.AudioContext || window.webkitAudioContext)()
-  out = ac.createGain(); out.gain.value = muted ? 0 : 0.6; wet = ac.createBiquadFilter(); wet.type = 'lowpass'; wet.frequency.value = 20000; out.connect(wet).connect(ac.destination) // the filter closes when your head goes under
+  out = ac.createGain(); out.gain.value = muted ? 0 : 0.6 * vol.all; fxOut = ac.createGain(); music = ac.createGain(); world = ac.createGain(); fxOut.gain.value = vol.fx; music.gain.value = vol.music; world.gain.value = vol.world; for (const g of [fxOut, music, world]) g.connect(out); wet = ac.createBiquadFilter(); wet.type = 'lowpass'; wet.frequency.value = 20000; out.connect(wet).connect(ac.destination) // the filter closes when your head goes under
   buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate)
   const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   const n = ac.createBufferSource(); n.buffer = buf; n.loop = true
   const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 480
   sea = ac.createGain(); sea.gain.value = 0.05
   const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 0.025; lfo.connect(lg).connect(sea.gain); lfo.start()
-  n.connect(f).connect(sea).connect(out); n.start()
-  const loop = (type, freq, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f).connect(g).connect(out); s.start(0, Math.random()); return g }
-  rain = loop('highpass', 2400, 0.4); gale = loop('bandpass', 330, 0.9)
-  { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 190; doom = ac.createGain(); doom.gain.value = 0; for (const [hz, type, v] of [[36.7, 'sawtooth', 0.5], [38.4, 'sawtooth', 0.5], [55.2, 'sine', 0.9], [77.9, 'triangle', 0.35]]) { const o = ac.createOscillator(), k = ac.createGain(); o.type = type; o.frequency.value = hz; k.gain.value = v; o.connect(k).connect(f); o.start() } f.connect(doom).connect(out) }
+  n.connect(f).connect(sea).connect(world); n.start()
+  const loop = (type, freq, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f).connect(g).connect(world); s.start(0, Math.random()); g.tone = f.frequency; return g }
+  rain = loop('lowpass', 1100, 0.2); hush = loop('bandpass', 480, 0.35); gale = loop('bandpass', 330, 0.9)
+  { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 190; doom = ac.createGain(); doom.gain.value = 0; for (const [hz, type, v] of [[36.7, 'sawtooth', 0.5], [38.4, 'sawtooth', 0.5], [55.2, 'sine', 0.9], [77.9, 'triangle', 0.35]]) { const o = ac.createOscillator(), k = ac.createGain(); o.type = type; o.frequency.value = hz; k.gain.value = v; o.connect(k).connect(f); o.start() } f.connect(doom).connect(world) }
   roof = loop('lowpass', 620, 0.8)
   setInterval(tune, 380); setInterval(patter, 55)
 }
-export function setMuted(m) { muted = m; if (out) out.gain.setTargetAtTime(m ? 0 : 0.6, ac.currentTime, 0.05) }
-let wx = ''
-export function weather(r, w, under, room) { if (!ac) return; drops = under ? 0 : r; indoors = !!room; const k = `${r.toFixed(2)}${w.toFixed(2)}${under}${room}`; if (k === wx) return; wx = k; const t = ac.currentTime; rain.gain.setTargetAtTime(r * (room ? 0.02 : 0.15), t, 0.3); roof.gain.setTargetAtTime(r * (room ? 0.5 : 0.17), t, 0.3); gale.gain.setTargetAtTime(Math.max(0, w - 0.25) * 0.20, t, 0.6); wet.frequency.setTargetAtTime(under ? 520 : 20000, t, 0.06) }
-// single drops landing close by, on top of the hiss of the rain
-function patter() { if (!ac || muted || drops < 0.1 || document.hidden || Math.random() > drops * 0.75) return; const f = 900 + Math.random() * 1900; Math.random() < 0.55 ? tone(f * (indoors ? 0.3 : 1), 0.045, { to: f * (indoors ? 0.2 : 0.55), vol: (indoors ? 0.05 : 0.03) * (0.4 + Math.random()), type: 'sine', attack: 0.002 }) : burst(f * (indoors ? 0.5 : 1.6), 0.035, 0.05 * (0.4 + Math.random()), 'bandpass', 1.6) }
+export function setMuted(m) { muted = m; if (out) out.gain.setTargetAtTime(m ? 0 : 0.6 * vol.all, ac.currentTime, 0.05) }
+export function loud(v) { vol = { ...vol, ...v }; if (!ac) return; const t = ac.currentTime; setMuted(muted); fxOut.gain.setTargetAtTime(vol.fx, t, 0.05); music.gain.setTargetAtTime(vol.music, t, 0.05); world.gain.setTargetAtTime(vol.world, t, 0.05) }
+let wx = '', soft = 1
+// What the rain falls on decides how it sounds. cut: how much of the brightness is left; v: how loud; drip: how high single drops ring
+const RAIN = { harbor: { cut: 1150, v: 1, drip: 1 }, lake: { cut: 820, v: 0.8, drip: 0.75 }, frost: { cut: 520, v: 0.5, drip: 0.6 }, tropic: { cut: 1000, v: 0.9, drip: 0.85 }, fen: { cut: 700, v: 0.8, drip: 0.65 }, ember: { cut: 900, v: 0.7, drip: 0.7 }, town: { cut: 1100, v: 0.9, drip: 0.95 }, open: { cut: 760, v: 0.9, drip: 0.6 } }
+export function weather(r, w, under, room, at) {
+  if (!ac) return; const q = RAIN[at] || RAIN.open; drops = under ? 0 : r * q.v; soft = q.drip; indoors = !!room; const k = `${r.toFixed(2)}${w.toFixed(2)}${under}${room}${at}`; if (k === wx) return; wx = k; const t = ac.currentTime
+  rain.tone.setTargetAtTime(q.cut, t, 1.5); rain.gain.setTargetAtTime(r * q.v * (room ? 0.015 : 0.1), t, 0.8); hush.gain.setTargetAtTime(r * q.v * (room ? 0.01 : 0.12), t, 0.8); roof.gain.setTargetAtTime(r * (room ? 0.4 : 0.05), t, 0.5); gale.gain.setTargetAtTime(Math.max(0, w - 0.25) * 0.16, t, 0.6); wet.frequency.setTargetAtTime(under ? 520 : 20000, t, 0.06)
+}
+// single drops landing close by, round and quiet, on top of the wash of the rain
+function patter() { if (!ac || muted || drops < 0.1 || document.hidden || Math.random() > drops * 0.6) return; const f = (380 + Math.random() * 700) * soft * (indoors ? 0.55 : 1); tone(f, 0.06, { to: f * 0.62, vol: (indoors ? 0.035 : 0.022) * (0.3 + Math.random()), type: 'sine', attack: 0.006, bus: world }) }
 export function dread(v) { if (!ac || Math.abs(v - dreadful) < 0.02) return; dreadful = v; doom.gain.setTargetAtTime(v * 0.17, ac.currentTime, 1.2) } // a hum too low to place, over deep water
 // water running off a hand: many tiny bubbles, each a short note that slides up. That, not hiss, is what makes a sound wet
 function trickle(n, at, span, v, low = 380, high = 1000) { for (let i = 0; i < n; i++) { const u = Math.random(), f = low * (high / low) ** Math.random(); tone(f, 0.045 + Math.random() * 0.05, { to: f * (1.15 + Math.random() * 0.4), vol: v * (1 - u * 0.65) * (0.5 + Math.random() * 0.5), type: 'sine', at: at + u * span, attack: 0.004 }) } }
@@ -30,23 +36,23 @@ const VOWELS = [[730, 1090], [530, 1840], [390, 1990], [570, 840], [440, 1020], 
 function say(pitch, dur, { vol = 0.1, v = Math.floor(Math.random() * 6), to = v, bend = 1, at = 0, size = 1 } = {}) {
   if (!ac || muted) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(pitch, t); o.frequency.linearRampToValueAtTime(pitch * bend, t + dur)
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.3)); g.gain.setValueAtTime(vol, t + dur * 0.55); g.gain.linearRampToValueAtTime(0, t + dur)
-  for (const i of [0, 1]) { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 7; f.frequency.setValueAtTime(VOWELS[v][i] * size, t); f.frequency.linearRampToValueAtTime(VOWELS[to][i] * size, t + dur); const k = ac.createGain(); k.gain.value = i ? 1.3 : 2.2; o.connect(f).connect(k).connect(g) } g.connect(out); o.start(t); o.stop(t + dur + 0.02)
+  for (const i of [0, 1]) { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 7; f.frequency.setValueAtTime(VOWELS[v][i] * size, t); f.frequency.linearRampToValueAtTime(VOWELS[to][i] * size, t + dur); const k = ac.createGain(); k.gain.value = i ? 1.3 : 2.2; o.connect(f).connect(k).connect(g) } g.connect(fxOut); o.start(t); o.stop(t + dur + 0.02)
 }
 // how each neighbour sounds: Marlow, Ines, Bram, Yuki, Tavi, Opal, Cole. pitch, liveliness, size of the mouth
 const VOICES = [[104, 0.10, 0.84], [232, 0.24, 1.14], [128, 0.08, 0.90], [268, 0.20, 1.20], [172, 0.28, 1.02], [206, 0.12, 1.04], [92, 0.16, 0.8]]
 
-function tone(freq, dur, { type = 'triangle', vol = 0.15, to, at = 0, attack = 0.005 } = {}) {
+function tone(freq, dur, { type = 'triangle', vol = 0.15, to, at = 0, attack = 0.005, bus = fxOut } = {}) {
   if (!ac || muted) return
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain()
   o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur)
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02)
+  o.connect(g).connect(bus); o.start(t); o.stop(t + dur + 0.02)
 }
-function burst(freq, dur, vol, type = 'bandpass', q = 1, { at = 0, to = 0, attack = 0 } = {}) {
+function burst(freq, dur, vol, type = 'bandpass', q = 1, { at = 0, to = 0, attack = 0, bus = fxOut } = {}) {
   if (!ac || muted) return
   const t = ac.currentTime + at, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain()
   n.buffer = buf; f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q; if (attack) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack) } else g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  n.connect(f).connect(g).connect(out); n.start(t, Math.random()); n.stop(t + dur)
+  n.connect(f).connect(g).connect(bus); n.start(t, Math.random()); n.stop(t + dur)
 }
 export const sfx = {
   // one footstep. on: what is underfoot; v: how loud
@@ -62,6 +68,7 @@ export const sfx = {
   bite: () => { tone(660, 0.12, { vol: 0.2 }); tone(990, 0.2, { vol: 0.2, at: 0.09 }); burst(1500, 0.3, 0.18) },
   reel: () => burst(3200, 0.025, 0.1, 'bandpass', 6),
   splash: () => burst(1000, 0.4, 0.2),
+  gong: () => { [131, 196, 262, 393].forEach((f, i) => tone(f, 2.2 - i * 0.35, { vol: 0.13 - i * 0.022, at: i * 0.03 })) },
   snap: () => { burst(2600, 0.08, 0.35); tone(300, 0.4, { to: 90, vol: 0.18 }) },
   win: (big) => [0, 4, 7, 12, ...(big ? [16, 19, 24] : [])].forEach((n, i) => tone(392 * 2 ** (n / 12), 0.35, { at: i * 0.09, vol: 0.16 })),
   fizz: () => burst(2600, 0.7, 0.09, 'bandpass', 2), pop: () => { burst(160, 0.9, 0.55, 'lowpass', 1); burst(3200, 0.8, 0.07, 'highpass', 0.7) },
@@ -93,6 +100,7 @@ export const sfx = {
   hit: () => { burst(500, 0.12, 0.4, 'lowpass', 2); tone(240, 0.1, { to: 140, vol: 0.18 }) },
   hurt: () => { burst(400, 0.18, 0.45, 'lowpass', 2); tone(170, 0.25, { to: 90, vol: 0.22 }) },
   ko: () => [7, 4, 0, -5].forEach((n, i) => tone(392 * 2 ** (n / 12), 0.3, { at: i * 0.14, vol: 0.15 })),
+  glass: () => { for (let i = 0; i < 7; i++) burst(2600 + Math.random() * 3800, 0.09, 0.16, 'bandpass', 9, { at: i * 0.028 + Math.random() * 0.02 }); burst(5200, 0.12, 0.22, 'highpass', 0.8) }, crack: () => { burst(700, 0.07, 0.5, 'bandpass', 1.4); burst(240, 0.16, 0.5, 'lowpass', 1.6); burst(1300, 0.05, 0.3, 'bandpass', 2, { at: 0.05 }) },
   thud: () => burst(160, 0.14, 0.5, 'lowpass', 2), tick: () => burst(1500, 0.04, 0.14, 'bandpass', 4),
   row: () => burst(700, 0.35, 0.08, 'bandpass', 0.8),
   door: () => { burst(260, 0.12, 0.3, 'lowpass', 4); tone(150, 0.2, { to: 210, vol: 0.06 }) },
@@ -105,6 +113,6 @@ function tune() {
   if (!ac || muted || document.hidden) return
   beat++
   const root = mood.night > 0.5 ? 196 : 233
-  if (beat % 16 === 1) for (const n of [0, 7]) tone(root / 2 * 2 ** (n / 12), 5.5, { type: 'sine', vol: 0.05, attack: 1.2 })
-  if (Math.random() < (beat % 4 === 0 ? 0.6 : 0.22)) { deg = Math.max(0, Math.min(7, deg + Math.floor(Math.random() * 5) - 2)); tone(root * 2 ** (scale[deg] / 12), 1.5, { vol: 0.045 }) }
+  if (beat % 16 === 1) for (const n of [0, 7]) tone(root / 2 * 2 ** (n / 12), 5.5, { type: 'sine', vol: 0.05, attack: 1.2, bus: music })
+  if (Math.random() < (beat % 4 === 0 ? 0.6 : 0.22)) { deg = Math.max(0, Math.min(7, deg + Math.floor(Math.random() * 5) - 2)); tone(root * 2 ** (scale[deg] / 12), 1.5, { vol: 0.045, bus: music }) }
 }

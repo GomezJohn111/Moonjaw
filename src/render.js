@@ -372,6 +372,9 @@ export const soaked = (m, wet) => own(m, { uWet: wet }, { WET: 1 })
 const PLAIN = `${HEAD}
 void main(){ vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); vec3 c = shade(a,N,.35,.25,1.); if(vGlow>.5) c = max(c,a*1.5); oColor = vec4(air(c),1.); }`
 export const plain = mat(PLAIN)
+// the inside of a mouth
+export const gum = mat(`${HEAD}
+void main(){ vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); oColor = vec4(air(shade(a,N,.3,.8,1.)),1.); }`, {}, { side: THREE.DoubleSide })
 // wet scales on a long body: vUv counts scales round and along it. Where they would be too small to draw they fade out
 export const scaly = mat(`${HEAD}${BUMP}
 void main(){

@@ -13,7 +13,7 @@ export const KINDS = { // cloud, rain, fog, wind
 }
 const ODDS = {
   harbor: { clear: 34, fair: 24, cloudy: 14, rain: 16, storm: 5, fog: 7 }, lake: { clear: 28, fair: 24, cloudy: 14, rain: 14, storm: 4, fog: 16 }, frost: { clear: 26, fair: 16, cloudy: 14, snow: 32, blizzard: 12 },
-  tropic: { clear: 44, fair: 24, cloudy: 8, rain: 12, storm: 12 }, fen: { clear: 16, fair: 18, cloudy: 18, rain: 24, storm: 6, fog: 18 }, ember: { clear: 26, fair: 22, cloudy: 28, rain: 8, storm: 16 }, open: { clear: 30, fair: 26, cloudy: 16, rain: 14, storm: 10, fog: 4 },
+  tropic: { clear: 44, fair: 24, cloudy: 8, rain: 12, storm: 12 }, fen: { clear: 16, fair: 18, cloudy: 18, rain: 24, storm: 6, fog: 18 }, ember: { clear: 26, fair: 22, cloudy: 28, rain: 8, storm: 16 }, open: { clear: 30, fair: 26, cloudy: 16, rain: 14, storm: 10, fog: 4 }, town: { clear: 42, fair: 28, cloudy: 12, rain: 12, fog: 6 },
 }
 const IDS = Object.keys(ODDS), hash = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 374761393) ^ Math.imul(b + 77, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
 export function weatherAt(id, now) {
@@ -44,7 +44,7 @@ export function updateWeather(dt, jump) {
   // lightning, then thunder a moment later
   U.uFlash.value = 0; if (wx.kind === 'storm' && W.y > 0.7) { if ((wait -= dt) < 0) { wait = (7 + Math.random() * 16) * (1 - dread * 0.55); flick = 0.42; boom = 0.7 + Math.random() * 2 } }
   if (flick > 0) { flick -= dt; U.uFlash.value = clamp(Math.sin(flick * 44) * 0.6 + 0.4) * flick * 1.7 } if (boom > 0 && (boom -= dt) <= 0) audio.sfx.thunder()
-  audio.weather(indoors() ? W.y * (1 - wx.snow) : U.uUnder.value ? 0 : W.y * (1 - wx.snow), W.w * (indoors() ? 0.2 : U.uUnder.value ? 0 : 1), U.uUnder.value, indoors())
+  audio.weather(indoors() ? W.y * (1 - wx.snow) : U.uUnder.value ? 0 : W.y * (1 - wx.snow), W.w * (indoors() ? 0.2 : U.uUnder.value ? 0 : 1), U.uUnder.value, indoors(), id)
 }
 export function placeWeather() { // after the camera has moved: the box of drops follows it, the drops themselves stay put
   const m = falling.uniforms, W = U.uWx.value; sheet.visible = W.y > 0.04 && !indoors() && !U.uUnder.value; const f = frame(cam.position.clone().normalize()); if (!seen) { last.copy(cam.position); seen = true }

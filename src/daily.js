@@ -12,12 +12,16 @@ const SAY = {
   yuki: { ask: 'I wrote down a favour so I would not forget how to ask. Ahem.', done: ['Thank you! I had a speech, but it froze.'] },
   tavi: { ask: 'I had another idea. This one is mostly safe.', done: ['Ha! I knew it would work. I did not know, actually.'] },
   opal: { ask: 'The frogs voted. This is what we need today.', done: ['The frogs say thank you. I am translating loosely.'] },
+  nell: { ask: 'I am one shelf short, and one favour short. Mostly the favour.', done: ['Lovely. I will name a chair after you.'] },
+  basil: { ask: 'Tonight is a full house, so I need a hand.', done: ['Perfect. The first bowl is yours.'] },
+  juniper: { ask: 'The carrots are fine. It is everything else I need help with.', done: ['Thank you. The carrots thank you, too.'] },
+  pip: { ask: 'A boat came in with a note for you. It says: help. So, can you?', done: ['Brilliant. I will put your name up on the board, in the good chalk.'] },
   cole: { ask: 'Hammer broke, so I am asking for favours instead.', done: ['Solid work. I would let you hold my good hammer.'] },
 }
 // each kind: r is a chance maker, gives { title, task, need, pay, at, fits(event) }. Events: { t: 'fish', f, cm, part, night } and { t: 'chest' }
 const KINDS = [
   (r) => { const at = NEAR[Math.floor(r() * 4)], need = 3 + Math.floor(r() * 3); return { title: `Fish from ${name(at)}`, task: `Catch ${need} fish at ${name(at)}`, need, pay: 12 + need * 9, at, fits: (e) => e.t === 'fish' && e.f.at === at } },
-  (r) => { const l = FISH.filter((f) => NEAR.includes(f.at) && f.rare < 2 && ['any', 'day', 'night'].includes(f.when)), f = l[Math.floor(r() * l.length)]; return { title: `One ${f.name}`, task: `Catch a ${f.name} at ${name(f.at)}${f.when === 'any' ? '' : f.when === 'day' ? ', by day' : ', by night'}`, need: 1, pay: 24 + Math.round(f.price * 1.2), at: f.at, fits: (e) => e.t === 'fish' && e.f.id === f.id } },
+  (r) => { const l = FISH.filter((f) => NEAR.includes(f.at) && !f.season && f.rare < 2 && ['any', 'day', 'night'].includes(f.when)), f = l[Math.floor(r() * l.length)]; return { title: `One ${f.name}`, task: `Catch a ${f.name} at ${name(f.at)}${f.when === 'any' ? '' : f.when === 'day' ? ', by day' : ', by night'}`, need: 1, pay: 24 + Math.round(f.price * 1.2), at: f.at, fits: (e) => e.t === 'fish' && e.f.id === f.id } },
   (r) => { const k = Math.floor(r() * 3), cm = [45, 60, 75][k]; return { title: 'A big one', task: `Catch a fish longer than ${cm} cm`, need: 1, pay: 32 + k * 14, at: 'lake', fits: (e) => e.t === 'fish' && e.cm > cm } },
   () => ({ title: 'Something special', task: 'Catch a rare fish, or better', need: 1, pay: 60, fits: (e) => e.t === 'fish' && e.f.rare >= 2 }),
   (r) => { const part = r() < 0.5 ? 'dawn' : 'dusk'; return { title: part === 'dawn' ? 'The early shift' : 'The late shift', task: `Catch a fish while it is ${part}`, need: 1, pay: 35, fits: (e) => e.t === 'fish' && e.part === part } },

@@ -1,6 +1,6 @@
 // The shared world: who is here, who hit whom, who has which boat, chat, scores and reports.
 // Pure logic with no networking in it. server/node.js runs it for many players; the game itself runs a private copy when you play alone.
-import { BIRDS, BOATS, EVENTS, EVERY, FEST, FISH, FORMS, GEAR, HP, MUTS, PEOPLE, POWERS, REGIONS, SHIELD, TOOLS, order, suits } from '../src/data.js'
+import { GIANT, GIANTS, GIANT_AT, HAUL, TRIPS, BIRDS, BOATS, EVENTS, EVERY, FEST, FISH, FORMS, GEAR, HP, MUTS, PEOPLE, POWERS, REGIONS, SHIELD, TOOLS, order, suits, tidyHouse } from '../src/data.js'
 import { COLS, Stats } from './stats.js'
 
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null)
@@ -10,14 +10,16 @@ const fishById = Object.fromEntries(FISH.map((f) => [f.id, f])), POSES = ['idle'
 const same = (a, b) => { a = String(a); b = String(b); let d = a.length ^ b.length; for (let i = 0; i < 200; i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0 } // takes as long for a near miss as for a wild guess
 export const NBIRDS = BIRDS.reduce((s, b) => s + b.n, 0), RADIUS = 120, MAX = 40, BIRD_BACK = 75
 export const worth = (f, cm, m) => Math.round(f.price * (0.8 + Math.min(1, (cm - f.cm[0]) / (f.cm[1] - f.cm[0])) * 0.7) * (MUTS[m]?.x || 1))
+const RIVALS = ['Pim', 'Odette', 'Rusk', 'Wren', 'Hob', 'Tilly', 'Sorrel', 'Bo'] // who comes along when there are few people about
 const NAMES = Object.fromEntries(REGIONS.map((r) => [r.id, r.name])), PLACES = REGIONS.map((r) => { const a = r.lat * Math.PI / 180, o = r.lon * Math.PI / 180; return [r.id, [Math.cos(a) * Math.sin(o), Math.sin(a), Math.cos(a) * Math.cos(o)]] })
+const spot = ([la, lo]) => { const a = la * Math.PI / 180, b = lo * Math.PI / 180; return [Math.cos(a) * Math.sin(b), Math.sin(a), Math.cos(a) * Math.cos(b)].map((v) => +v.toFixed(5)) }
 const apart = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * RADIUS
 
 export class Room {
   // store: { load() -> { board, reports, town, stats } | null, save(data) }. now: milliseconds. key: the owner's password for Dev Mode; near: only take it from connections on this computer
   constructor({ store = null, now = Date.now, trust = false, rand = Math.random, key = null, near = false } = {}) {
     this.key = key; this.near = near; this.guess = []; this.event = null; this.eventN = null; this.world = { grav: 1, wx: null }; this.skew = 0; this.disk = null
-    this.rand = rand; this.fest = null; this.festN = null; this.boomed = 0
+    this.rand = rand; this.fest = null; this.festN = null; this.giant = null; this.giantN = null; this.trip = null; this.boomed = 0
     this.store = store; this.now = now; this.trust = trust; this.people = new Map(); this.next = 1; this.dirty = false
     const d = store?.load?.() || {}; this.board = d.board || {}; this.reports = (d.reports || []).map((r, i) => ({ id: `old-${i}`, ...r })); this.town = { n: d.town?.n || 0, got: d.town?.got || 0 }; this.stats = new Stats(d.stats, now)
     this.boats = BOATS.map(() => ({ d: null, f: null, s: [0, 0], at: 0 })); this.birds = new Array(NBIRDS).fill(0)
@@ -26,7 +28,7 @@ export class Room {
   all(m, but) { const s = JSON.stringify(m); let n = 0; for (const c of this.people.values()) if (c !== but) { c.send(s); n++ } this.stats.add('out', s.length * n / 1024) }
   to(c, m) { const s = JSON.stringify(m); this.stats.add('out', s.length / 1024); c.send(s) }
   open(send, home = true) { return { home, dev: false, form: '', power: null, frozen: 0, came: this.now(), id: 0, send, name: '', look: {}, p: null, hp: HP, dead: 0, shield: 0, hurt: 0, tough: false, voice: false, shot: 0, fish: 0, talk: [], said: 0, budget: 60, tick: this.now() } }
-  face(c) { return { id: c.id, n: c.name, l: c.look, p: c.p, hp: c.hp, v: c.voice, ...(c.form && { z: c.form }), ...(c.power && { w: c.power.id }), ...(c.dev && { dev: 1 }) } }
+  face(c) { return { id: c.id, n: c.name, l: c.look, p: c.p, hp: c.hp, v: c.voice, ...(c.form && { z: c.form }), ...(c.power && { w: c.power.id }), ...(c.dev && { dev: 1 }), ...(c.house?.open && { o: 1 }) } }
 
   recv(c, raw) {
     // a connection may send 60 messages a second on average; the rest are dropped
@@ -37,13 +39,13 @@ export class Room {
   }
   hello(c, m) {
     if (this.people.size >= MAX) { this.to(c, { t: 'full' }); return }
-    c.key = clean(m.key, 64) || `guest-${Math.random().toString(36).slice(2)}`; c.id = this.next++; this.rename(c, m.name); c.look = this.looks(m.look); c.shield = this.now() + SHIELD * 1000
-    this.to(c, { t: 'welcome', id: c.id, clock: this.clock, name: c.name, players: [...this.people.values()].map((q) => this.face(q)), boats: this.boats.map((b) => [b.d, b.f, b.s]), birds: this.birds, town: this.order(), fest: this.contest(c), event: this.event, world: this.world })
+    c.key = clean(m.key, 64) || `guest-${Math.random().toString(36).slice(2)}`; c.id = this.next++; this.rename(c, m.name); c.look = this.looks(m.look); c.shield = this.now() + SHIELD * 1000; this.back(c)
+    this.to(c, { t: 'welcome', id: c.id, clock: this.clock, name: c.name, players: [...this.people.values()].map((q) => this.face(q)), boats: this.boats.map((b) => [b.d, b.f, b.s]), birds: this.birds, town: this.order(), fest: this.contest(c), event: this.event, world: this.world, giant: this.big(), trip: this.crew() })
     this.people.set(c.id, c); this.stats.add('joins'); this.all({ t: 'join', ...this.face(c) }, c); this.to(c, this.scores(c))
   }
   rename(c, n) { let s = clean(n, 16) || 'Angler'; const used = new Set([...this.people.values()].filter((q) => q !== c).map((q) => q.name.toLowerCase())); for (let i = 2, b = s; used.has(s.toLowerCase()); i++) s = `${b.slice(0, 13)} ${i}`; c.name = s; const e = this.board[c.key]; if (e) e.name = s }
   looks(l) { const o = {}; if (l && typeof l === 'object') for (const k of ['outfit', 'skin', 'hair', 'hairCol', 'coat', 'trim', 'boots', 'hat', 'hatCol', 'face', 'glasses', 'boat', 'rod', 'rig', 'extra', 'extraCol']) { const v = l[k]; if (Number.isInteger(v) && v >= -1 && v < 40) o[k] = v } if (['girl', 'boy', 'neither'].includes(l?.gender)) o.gender = l.gender; return o }
-  close(c) { if (!c.id || !this.people.has(c.id)) return; this.people.delete(c.id); this.unseat(c); this.all({ t: 'left', id: c.id }); if (c.dev && ![...this.people.values()].some((q) => q.dev)) this.calm() }
+  close(c) { if (!c.id || !this.people.has(c.id)) return; this.people.delete(c.id); this.quit(c, true); this.unseat(c); this.callers(c, { t: 'house', id: c.id, n: c.name, no: 1, gone: 1 }); this.all({ t: 'left', id: c.id }); if (c.dev && ![...this.people.values()].some((q) => q.dev)) this.calm() }
 
   on = {
     p(c, m) { const d = vec(m.d), f = vec(m.f), h = num(m.h, -30, c.dev ? 400 : 80), o = Array.isArray(m.o) && vec(m.o.slice(0, 3)), oh = o && num(m.o[3], -2, 18), w = Array.isArray(m.w) && Object.hasOwn(fishById, m.w[0]) ? [m.w[0], num(m.w[1], 1, 999) || 30, Object.hasOwn(MUTS, m.w[2]) ? m.w[2] : ''] : 0; if (!d || !f || h == null) return; c.p = [d, f, +h.toFixed(2), POSES.includes(m.m) ? m.m : 'idle', +(num(m.k, -2, 2) ?? 0).toFixed(2), ITEMS.includes(m.i) ? m.i : 'none', num(m.b, -1, BOATS.length - 1) ?? -1, clean(m.r, 10), +(num(m.s, 0, 40) ?? 0).toFixed(1), m.a ? 1 : 0, o && oh != null && apart(d, o) < 30 ? [...o, +oh.toFixed(2)] : 0, w, m.v ? 1 : 0]; c.moved = true; c.tough = !!m.c },
@@ -63,10 +65,23 @@ export class Room {
     caught(c, m, t) { // the catch itself happens on the player's screen; only believable ones count
       const f = Object.hasOwn(fishById, m.f) && fishById[m.f], cm = num(m.cm, 1, 999), mut = Object.hasOwn(MUTS, m.m) ? m.m : ''; if (!f || cm == null || cm < f.cm[0] || cm > f.cm[1] * (mut === 'giant' ? 1.5 : 1) + 1 || t - c.fish < (this.trust ? 0 : 5000)) return; c.fish = t
       const e = this.entry(c); this.stats.add('fish'); e.score += worth(f, cm, mut); e.n++; if (!e.kinds.includes(f.id)) e.kinds.push(f.id); if (!e.big || cm > e.big[1]) e.big = [f.id, Math.round(cm)]
-      this.deliver(c, f); this.weigh(c.id, c.name, f, Math.round(cm)); this.dirty = true; if (f.rare >= 3 || MUTS[mut]?.x >= 4) this.all({ t: 'news', id: c.id, n: c.name, f: f.id, cm: Math.round(cm), ...(mut && { m: mut }) }); this.publish()
+      this.logged(c); this.deliver(c, f); this.weigh(c.id, c.name, f, Math.round(cm)); this.dirty = true; if (f.rare >= 3 || MUTS[mut]?.x >= 4) this.all({ t: 'news', id: c.id, n: c.name, f: f.id, cm: Math.round(cm), ...(mut && { m: mut }) }); this.publish()
+    },
+    // everybody on one huge fish. Each pull counts only while it rests
+    tug(c, m, t) {
+      const g = this.giant, now = this.clock; if (!g || now < g.start || t - (c.tug || 0) < 400 || !c.p || c.dead || apart(c.p[0], g.d) > 45 || (now - g.start) % HAUL.beat > HAUL.rest + 0.5) return; c.tug = t
+      let h = g.hands.get(c.id); if (!h) { g.hands.set(c.id, (h = { id: c.id, n: c.name, w: 0 })); if (g.hands.size > 1) { g.hp += GIANT.share * 0.75; g.max += GIANT.share * 0.75 } } h.at = t; const n = [...g.hands.values()].filter((q) => t - q.at < 2500).length, w = Math.min(1.8, Math.max(0, num(m.w, 0, 2) || 0)) * (1 + 0.2 * (n - 1)); h.w += w; g.hp -= w; g.news = true
+      if (g.hp <= 0) { const won = [...g.hands.values()].filter((q) => q.w >= 3 && this.people.has(q.id)).map((q) => ({ id: q.id, n: q.n })); this.giant = null; this.giantN = Math.floor((this.clock - GIANT.first) / GIANT.every); this.all({ t: 'giant', k: null, won }); if (g.trip) { this.all({ t: 'trip', done: 1 }); this.trip = null } }
+    },
+    trip(c, m) { // an expedition: three stops at sea, and something big at the last
+      if (m.x === 'leave') return this.quit(c); let T = this.trip; if (!T) T = this.trip = { r: Math.floor(this.rand() * TRIPS.length), at: 0, got: 0, crew: new Map(), end: this.clock + 900 }; if (T.crew.has(c.id)) return; T.crew.set(c.id, c.name); this.all({ t: 'trip', ...this.crew() })
     },
     report(c, m, t) { const x = clean(m.x, 1500); if (!x) return; if (t - c.said < 15000) return this.to(c, { t: 'note', x: 'Give it a few seconds, then send the next one' }); c.said = t; this.reports.push({ id: `${t.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, at: new Date(t).toISOString(), kind: m.k === 'idea' ? 'idea' : 'bug', from: c.name, text: x, about: clean(m.about, 200) }); if (this.reports.length > 1000) this.reports.shift(); this.dirty = true; this.stats.add('reports'); this.to(c, { t: 'thanks' }) },
     boom(c, m, t) { if (this.town.n < 3 || t - this.boomed < 9000) return this.to(c, { t: 'note', x: this.town.n < 3 ? 'There is nothing here yet' : 'Wait for the smoke to clear' }); this.boomed = t; this.all({ t: 'boom', by: c.id, n: c.name, seed: Math.floor(this.rand() * 1e6) }) },
+    quest(c, m, t) { if (t - (c.asked || 0) < 1500 || !PEOPLE.some((p) => p.quest && p.id === m.q)) return; c.asked = t; this.all({ t: 'quest', id: c.id, n: c.name, q: m.q, s: m.s === 'done' ? 'done' : 'on' }) }, // helping a neighbour, for the chat
+    // your house: kept here only while you are, so that others can look in. It comes from your own save each time you join
+    home(c, m) { const was = !!c.house?.open; c.house = tidyHouse(m.h); if (c.house.open !== was) this.all({ t: 'door', id: c.id, o: c.house.open ? 1 : 0 }, c); this.callers(c, c.house.open ? { t: 'house', id: c.id, n: c.name, h: c.house } : { t: 'house', id: c.id, n: c.name, no: 1 }) },
+    visit(c, m) { const q = this.people.get(m.to); if (!q || q === c) return; this.to(c, q.house?.open ? { t: 'house', id: q.id, n: q.name, h: q.house } : { t: 'house', id: q.id, n: q.name, no: 1 }) },
     voice(c, m) { c.voice = !!m.on; this.all({ t: 'voice', id: c.id, on: c.voice }) },
     rtc(c, m) { const q = this.people.get(m.to); if (q && q !== c && c.voice && q.voice && m.d && typeof m.d === 'object') this.to(q, { t: 'rtc', from: c.id, d: m.d }) }, // passes voice set-up notes between two players who both turned voice on
     scores(c) { this.to(c, this.scores(c)) },
@@ -95,8 +110,26 @@ export class Room {
       else if (m.do === 'say') { const x = clean(m.x, 140); if (x) this.all({ t: 'banner', x }) }
       else if (m.do === 'world') { if ('grav' in m) this.world.grav = num(m.grav, 0, 3) ?? 1; if ('wx' in m) this.world.wx = WEATHER.includes(m.wx) ? m.wx : null; this.all({ t: 'world', ...this.world }) }
       else if (m.do === 'time') { const x = num(m.x, 1, 600) || 0; this.skew += x; if (this.event) { this.event.end += x; this.event.start += x } for (const o of this.people.values()) this.to(o, { t: 'clock', clock: this.clock }) }
-      else if (m.do === 'event') { if (m.x === 'stop') this.stop(); else if (Object.hasOwn(EVENTS, m.x)) this.start(m.x, PLACES.some((p) => p[0] === m.at) ? m.at : null) }
+      else if (m.do === 'event') { if (m.x === 'stop') this.stop(); else if (m.x === 'giant') { if (!this.giant) { const [la, lo, where] = GIANT_AT[this.busiest()] || GIANT_AT.harbor; this.summon('gran', spot([la, lo]), where) } } else if (Object.hasOwn(EVENTS, m.x)) this.start(m.x, PLACES.some((p) => p[0] === m.at) ? m.at : null) }
     },
+  }
+  big() { const g = this.giant; return g && { k: g.k, d: g.d, where: g.where, start: g.start, end: g.end, hp: +g.hp.toFixed(1), max: g.max, n: [...g.hands.values()].filter((q) => this.now() - q.at < 2500).length, ...(g.trip && { trip: 1 }) } }
+  crew() { const T = this.trip; return T && { r: T.r, at: T.at, got: T.got, need: Math.min(6, 1 + T.crew.size), end: T.end, crew: [...T.crew].map(([id, n]) => ({ id, n })) } }
+  // somebody whose line dropped has 45 seconds to come back to their expedition
+  quit(c, lost) { const T = this.trip; if (!T || !T.crew.delete(c.id)) return; if (lost && c.key) (T.away ??= new Map()).set(c.key, this.clock + 45); this.crewed() }
+  back(c) { const T = this.trip; if (c.key && T?.away?.delete(c.key)) { T.crew.set(c.id, c.name); this.all({ t: 'trip', ...this.crew() }) } }
+  crewed() { const T = this.trip; if (T.away?.size && !T.crew.size) return; if (T.crew.size) this.all({ t: 'trip', ...this.crew() }); else { this.trip = null; if (this.giant?.trip) { this.giant = null; this.all({ t: 'giant', k: null }) } this.all({ t: 'trip', off: 1 }) } }
+  logged(c) { // a fish caught at the right stop
+    const T = this.trip; if (!T || T.at > 1 || !T.crew.has(c.id) || !c.p || apart(c.p[0], spot(TRIPS[T.r].stops[T.at])) > 26) return; if (++T.got >= Math.min(6, 1 + T.crew.size)) { T.at++; T.got = 0; if (T.at === 2) this.lure() } this.all({ t: 'trip', ...this.crew() })
+  }
+  lure() { const T = this.trip, ks = Object.keys(GIANTS); this.summon(ks[Math.floor(this.rand() * ks.length)], spot(TRIPS[T.r].stops[2]), 'at the last stop', true) }
+  summon(k, d, where, trip) { this.giant = { k, d, where, trip, start: this.clock + 8, end: this.clock + 8 + (trip ? 400 : GIANT.len), hp: GIANT.share, max: GIANT.share, hands: new Map() }; this.all({ t: 'giant', ...this.big() }) }
+  giants() {
+    if (this.trip?.away?.size) { for (const [k, t] of this.trip.away) if (this.clock > t) this.trip.away.delete(k); if (!this.trip.away.size && !this.trip.crew.size) this.crewed() }
+    const now = this.clock, g = this.giant, T = this.trip; if (T && now > T.end) { this.trip = null; this.all({ t: 'trip', off: 1 }); if (g?.trip) { this.giant = null; this.all({ t: 'giant', k: null }) } return }
+    if (g) { if (now > g.end) { this.giant = null; this.all({ t: 'giant', k: null }); if (g.trip && T) this.lure() } else if (g.news && now - (g.told || 0) > 0.5) { g.news = false; g.told = now; this.all({ t: 'giant', ...this.big() }) } return }
+    const k = Math.floor((now - GIANT.first) / GIANT.every); if (this.giantN == null && !this.trust) this.giantN = k; if (k < 0 || k === this.giantN || !this.people.size || this.event || this.fest?.s === 'on' || T?.at === 2) return
+    this.giantN = k; const at = this.busiest(), [la, lo, where] = GIANT_AT[at] || GIANT_AT.harbor, ks = Object.keys(GIANTS); this.summon(ks[((k % ks.length) + ks.length) % ks.length], spot([la, lo]), where)
   }
   calm() { this.world = { grav: 1, wx: null }; this.all({ t: 'world', ...this.world }); for (const q of this.people.values()) { if (q.power) { q.power = null; this.all({ t: 'power', id: q.id, w: null }) } if (q.form) { q.form = ''; this.all({ t: 'form', id: q.id, z: '' }) } } } // the last developer has gone: everything back to normal
   // --- things that happen to everyone at once ---
@@ -113,6 +146,7 @@ export class Room {
     return { reports: [...this.reports].reverse(), online: this.people.size, max: MAX, players: Object.keys(this.board).length, now: t, up: S && this.stats.up, since: S.since, cols: COLS, hours: S.hours, errs: [...S.errs].reverse(), town: this.order(), event: this.event?.e || null,
       live: [...this.people.values()].map((c) => ({ id: c.id, n: c.name, mins: Math.round((t - c.came) / 60000), at: c.p ? NAMES[PLACES.reduce((a, b) => (apart(c.p[0], b[1]) < apart(c.p[0], a[1]) ? b : a))[0]] : '', dev: c.dev })), best: Object.entries(this.board).sort((a, b) => b[1].score - a[1].score).slice(0, 200).map(([k, e]) => ({ k: this.tag(k), n: e.name, score: e.score, fish: e.n, kinds: e.kinds.length, kos: e.kos })), size: { board: size(this.board), reports: size(this.reports), stats: size(S), disk: this.disk?.() ?? null } }
   }
+  callers(c, m) { for (const q of this.people.values()) if (q !== c && q.p?.[7] === `own${c.id}`) this.to(q, m) } // whoever is standing in your house
   tag(k) { let h = 5381; for (let i = 0; i < k.length; i++) h = (Math.imul(h, 33) ^ k.charCodeAt(i)) >>> 0; return `${h.toString(36)}${k.length}` } // a short name for a player's secret ID, so the ID itself never leaves the server
   kick(id) { const q = this.people.get(id); if (!q) return false; this.to(q, { t: 'kick' }); q.kick = true; return true }
   erase(tag) { const k = Object.keys(this.board).find((q) => this.tag(q) === tag); if (!k) return false; delete this.board[k]; this.dirty = true; this.keep(); this.publish(); return true }
@@ -130,17 +164,15 @@ export class Room {
   }
   // --- contests: a notice, five minutes of fishing in one place, then prizes ---
   weigh(id, n, f, cm) { const F = this.fest; if (F?.s !== 'on' || f.at !== F.at) return; const old = F.list.get(id); if (old && old.cm >= cm) return; F.list.set(id, { id, n, f: f.id, cm }); F.news = true }
-  contest(c) { const F = this.fest; if (!F) return null; const l = [...F.list.values()].sort((a, b) => b.cm - a.cm), me = l.findIndex((q) => q.id === c.id); return { s: F.s, at: F.at, start: F.start, end: F.end, top: l.slice(0, 3), n: l.length, ...(me >= 0 && { me: { r: me + 1, f: l[me].f, cm: l[me].cm } }) } }
+  contest(c) { const F = this.fest; if (!F) return null; const l = [...F.list.values()].sort((a, b) => b.cm - a.cm), me = l.findIndex((q) => q.id === c.id); return { s: F.s, at: F.at, start: F.start, end: F.end, top: l.slice(0, 3), n: l.length, who: F.bots.map((b) => ({ id: b.id, n: b.n, k: b.k })), ...(me >= 0 && { me: { r: me + 1, f: l[me].f, cm: l[me].cm } }) } }
   tell() { for (const c of this.people.values()) this.to(c, { t: 'fest', ...this.contest(c) }) }
   busiest() { const n = {}; for (const c of this.people.values()) if (c.p) { const id = PLACES.reduce((a, b) => (apart(c.p[0], b[1]) < apart(c.p[0], a[1]) ? b : a))[0]; n[id] = (n[id] || 0) + 1 } return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || 'harbor' }
   festival() {
     const k = Math.floor((this.clock - FEST.first + FEST.notice) / FEST.every), start = FEST.first + k * FEST.every, t = this.clock; let F = this.fest
-    if (!F) { if (this.people.size && this.festN !== k && t < start + 60) { this.festN = k; F = this.fest = { s: 'soon', at: this.busiest(), start, end: start + FEST.len, list: new Map() }; this.tell() } return }
-    if (F.s === 'soon' && t >= F.start) { // with only a few people about, the neighbours join in
-      F.s = 'on'; F.bots = this.people.size > 3 ? [] : PEOPLE.map((p, i) => ({ id: -1 - i, n: p.name, at: t + 20 + this.rand() * 70 })).sort(() => this.rand() - 0.5).slice(0, 4); this.tell()
-    }
+    if (!F) { if (this.people.size && this.festN !== k && t < start + 60) { this.festN = k; F = this.fest = { s: 'soon', at: this.busiest(), start, end: start + FEST.len, list: new Map(), bots: this.people.size > 3 ? [] : RIVALS.map((n, i) => ({ id: -1 - i, n, k: i, at: start + 12 + this.rand() * 50 })).sort(() => this.rand() - 0.5).slice(0, 4) }; this.tell() } return }
+    if (F.s === 'soon' && t >= F.start) { F.s = 'on'; this.tell() }
     if (F.s === 'on') {
-      for (const b of F.bots) if (t > b.at && t < F.end) { b.at = t + 45 + this.rand() * 75; const l = FISH.filter((f) => f.at === F.at && f.rare < 3 && ['any', 'day', 'night'].includes(f.when)), f = l[Math.floor(this.rand() ** 1.7 * l.length)]; this.weigh(b.id, b.n, f, Math.round(f.cm[0] + (f.cm[1] - f.cm[0]) * this.rand() ** 1.6 * 0.85)) }
+      for (const b of F.bots) if (b.hook && t > b.hook.t) { this.weigh(b.id, b.n, b.hook.f, b.hook.cm); b.hook = null } else if (!b.hook && t > b.at && t < F.end - 6) { b.at = t + 40 + this.rand() * 75; const l = FISH.filter((f) => f.at === F.at && f.rare < 3 && ['any', 'day', 'night'].includes(f.when) && !f.season), f = l[Math.floor(this.rand() ** 1.7 * l.length)], cm = Math.round(f.cm[0] + (f.cm[1] - f.cm[0]) * this.rand() ** 1.6 * 0.85); b.hook = { f, cm, t: t + 3.2 }; this.all({ t: 'rival', id: b.id, f: f.id, cm }) } // hooked now, landed a moment later
       if (t >= F.end) { F.s = 'end'; this.tell(); this.fest = null; return }
       if (F.news && t - (F.told || 0) > 1) { F.news = false; F.told = t; this.tell() }
     }
@@ -166,7 +198,7 @@ export class Room {
     }
     this.boats.forEach((b, i) => { if (b.moved) { b.moved = false; boats.push([i, b.d, b.f, b.v]) } else if (b.d && !b.s[0] && !b.s[1] && t - b.at > 180000 && !this.waiting(b)) { b.d = b.f = null; this.all({ t: 'boat', i, b: [null, null, b.s] }) } }) // left alone for three minutes, and nobody is coming back for it: it drifts home
     if (moved.length || boats.length) this.all({ t: 's', p: moved, b: boats })
-    this.festival(); this.happen(); if (this.towned && t - (this.townAt || 0) > 1000) { this.towned = false; this.townAt = t; this.all({ t: 'town', ...this.order() }) }
+    this.festival(); this.happen(); this.giants(); if (this.towned && t - (this.townAt || 0) > 1000) { this.towned = false; this.townAt = t; this.all({ t: 'town', ...this.order() }) }
     if (this.fresh && t - (this.sent || 0) > 1500) { this.fresh = false; this.sent = t; for (const c of this.people.values()) this.to(c, this.scores(c)) }
     if (this.stats.changed && t - (this.counted || 0) > 60000) { this.counted = t; this.stats.changed = false; this.dirty = true }
     if (this.dirty && t - (this.kept || 0) > 4000) this.keep()

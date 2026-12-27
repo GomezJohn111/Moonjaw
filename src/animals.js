@@ -9,7 +9,8 @@ import { blocked, height, platformAt, region } from './world.js'
 import { stand } from './actors.js'
 import { give } from './forage.js'
 import { gain, stat } from './stats.js'
-import { hearts } from './fx.js'
+import { hearts, puff } from './fx.js'
+import { wounded } from './foe.js'
 import { ui } from './ui.js'
 import { sfx } from './audio.js'
 
@@ -34,7 +35,7 @@ export function pet() { // the animal beside you, if any: { label, short, go }
 }
 export function updateAnimals(dt) {
   for (const a of herd) {
-    const far = angle(a.d, P.dir) * R, K = a.kind; if (far > 58) { if (a.g) a.g.visible = false; continue } if (!a.g) { a.g = new THREE.Group(); a.m = one(K.id); a.j = limber(a.m, K.id); { const b = parts[K.id].box; a.size = clamp((b.max.x - b.min.x + b.max.z - b.min.z) / 4, 0.16, 0.5); a.tall = b.max.y } a.g.add(a.m); scene.add(a.g) } a.g.visible = true; a.t += dt
+    const far = angle(a.d, P.dir) * R, K = a.kind; if (a.gone) { if (G.t > a.gone && far > 9) { a.gone = 0; a.hp = null; a.d.copy(a.home); a.h = height(a.d); a.to = null; a.run = 0 } else { fallen(a, dt); continue } } if (far > 58) { if (a.g) a.g.visible = false; continue } if (!a.g) { a.g = new THREE.Group(); a.m = one(K.id); a.j = limber(a.m, K.id); { const b = parts[K.id].box; a.size = clamp((b.max.x - b.min.x + b.max.z - b.min.z) / 4, 0.16, 0.5); a.tall = b.max.y } a.g.add(a.m); scene.add(a.g) } a.g.visible = true; a.t += dt
     if (K.shy && far < K.shy && P.speed > 5.4 && a.run <= 0) { a.run = 1.6; a.to = null }
     let want = 0; if (a.run > 0) { a.run -= dt; const away = flat(a.d.clone().sub(a.fear || P.dir), a.d); if (a.run <= 0) a.fear = null; a.face.lerp(away, 1 - Math.exp(-8 * dt)); want = K.v * 1.6 }
     else if (a.to) { const to = a.to.clone().sub(a.d), m = to.length() * R; if (m < 0.4) { a.to = null; a.wait = 2 + Math.random() * 7 } else { const dir = flat(to, a.d); if (K.side) dir.applyAxisAngle(a.d, 1.5); a.face.lerp(dir, 1 - Math.exp(-4 * dt)); want = K.v * 0.55 } }
@@ -56,5 +57,14 @@ export function updateAnimals(dt) {
     const b = 1 + Math.sin(a.t * 2.2) * 0.014 - squat * 0.2 + air * 0.06; a.m.scale.set(1 + (1 - b) * 0.6, b, 1 + (1 - b) * 0.4)
   }
 }
+// ---------- they can be hit, and then they keep away for a while ----------
+const LIFE = { rabbit: 14, squirrel: 14, frogling: 14, salamander: 18, crab: 20, penguin: 28, fox: 34, turtle: 48, sheep: 48 }, BACK = 110
+function fallen(a, dt) { // it tips over, lies still, and is gone in a puff
+  if (!a.g) return; const u = G.t - a.fell; if (u > 2.6) { if (a.g.visible) { a.g.visible = false; const p = a.d.clone().multiplyScalar(R + a.h + 0.3); for (let i = 0; i < 14; i++) puff(p, V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2.4), a.d, { l: 0.8, s: 0.16, grow: 1.2, c: 0xf4f1ea, glow: false, drag: 3 }) } return }
+  a.v = 0; const k = Math.min(1, u / 0.35), w = k * k; stand(a.g, a.d, R + a.h, a.face); a.j.gait.y = 0; a.m.rotation.set(0, 0, w * 1.5); a.m.position.y = Math.sin(k * Math.PI) * 0.25 + w * a.size * 0.5; a.m.scale.setScalar(1); void dt
+}
+export function game() { return herd.filter((a) => a.g?.visible && !a.gone).map((a) => ({ p: a.d.clone().multiplyScalar(R + a.h + a.tall * 0.5), r: Math.max(0.36, a.size), hit: (n, from) => {
+  const max = LIFE[a.kind.id] || 20; a.hp = (a.hp ?? max) - n; wounded(a.kind.name, a.hp / max, () => a.d.clone().multiplyScalar(R + a.h + a.tall + 0.35)); scatter(from, 9); if (a.hp > 0) { a.run = 2.4; a.fear = from.clone(); return } a.gone = G.t + BACK; a.fell = G.t; a.to = null; ui.toast(`The ${a.kind.name.toLowerCase()} has had enough. It will be back in a while`, 2600)
+} })) }
 export function scatter(d, m) { for (const a of herd) if (a.g?.visible && angle(a.d, d) * R < m) { a.run = 1.4 + Math.random(); a.to = null; a.fear = d.clone(); a.joy = 0 } } // a bang nearby: they run from it
 export const hideAnimals = () => { for (const a of herd) if (a.g) a.g.visible = false }

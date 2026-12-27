@@ -24,10 +24,10 @@ const hex = (h) => '#' + h.toString(16).padStart(6, '0'), BARE = 1 // the clothe
 export const styling = () => !!el
 export function openStyle(close) {
   done = close; before = JSON.stringify(save.look); note = ''; el = document.createElement('div'); el.id = 'style'
-  el.innerHTML = `<div class="top"><label>Your name<input maxlength="16" autocomplete="off" spellcheck="false"></label><button class="btn" id="styled">Done</button></div>${PARTS.map((p) => `<button class="part ${p.side < 0 ? 'l' : 'r'}" data-p="${p.id}">${p.name}</button>`).join('')}<div class="opts" role="group" aria-label="Choices"></div>`
+  el.innerHTML = `<div class="top"><label>Your name<input maxlength="16" autocomplete="off" spellcheck="false"></label><button class="btn plain" id="rnd">Surprise me</button><button class="btn" id="styled">Done</button></div>${PARTS.map((p) => `<button class="part ${p.side < 0 ? 'l' : 'r'}" data-p="${p.id}">${p.name}</button>`).join('')}<div class="opts" role="group" aria-label="Choices"></div>`
   document.getElementById('ui').append(el); opts = el.querySelector('.opts'); const inp = el.querySelector('input'); inp.value = save.name
   inp.onchange = () => { save.name = inp.value.replace(/\s+/g, ' ').trim() || save.name; inp.value = save.name; send() }; inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') inp.blur() }
-  el.querySelector('#styled').onclick = closeStyle; el.querySelectorAll('.part').forEach((b) => (b.onclick = () => { sfx.ui(); pick(b.dataset.p) })); pick(active)
+  el.querySelector('#styled').onclick = closeStyle; el.querySelector('#rnd').onclick = random; el.querySelectorAll('.part').forEach((b) => (b.onclick = () => { sfx.ui(); pick(b.dataset.p) })); pick(active)
 }
 export function closeStyle() { if (!el) return; el.querySelector('input').blur(); el.remove(); el = null; sfx.ui(); send(true); done?.() }
 const send = (now) => { persist(); clearTimeout(sendT); sendT = setTimeout(() => net.send({ t: 'look', look: save.look, name: save.name }), now ? 0 : 350) }
@@ -63,7 +63,7 @@ const HOW = { hat: 'Shops, hidden things and full collections give you them.', o
 function draw() {
   if (!el) return; const p = PARTS.find((q) => q.id === active), l = save.look, o = OUTFITS[l.outfit], f = document.activeElement, keep = opts.contains(f) && ['k', 'd', 'v', 'r'].filter((k) => f.dataset[k] != null).map((k) => `[data-${k}="${f.dataset[k]}"]`).join('')
   let h = note ? `<p class="note" role="status">${note}</p>` : ''
-  if (active === 'ready') h += `<p>Start from one of these, then change what you like.</p><div class="starts">${READY.map(([n, set], i) => { const on = same(l, set); return `<button data-r="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>` }).join('')}</div><div class="starts"><button id="rnd">Surprise me</button><button id="undo">Undo all</button></div>`
+  if (active === 'ready') h += `<p>Start from one of these, then change what you like.</p><div class="starts">${READY.map(([n, set], i) => { const on = same(l, set); return `<button data-r="${i}" class="${on ? 'on' : ''}" aria-pressed="${on}">${n}</button>` }).join('')}</div><div class="starts"><button id="undo">Undo all</button></div>`
   for (const k of p.lists) h += `<div class="pick"><button data-k="${k}" data-d="-1" aria-label="Previous">‹</button><b aria-live="polite">${k === 'hat' && o.hood ? 'Hood' : LISTS[k][cur(k, l)].name}</b><button data-k="${k}" data-d="1" aria-label="Next">›</button></div>`
   if (active === 'boots' && o.bare) h += '<p>These clothes go with bare feet.</p>'
   if (active === 'hat' && o.hood && !note) h += '<p class="hint">Pick a hat and your hood comes off.</p>'
@@ -75,7 +75,7 @@ function draw() {
   }
   const more = p.lists[0] ? LISTS[p.lists[0]].filter((_, i) => locked(p.lists[0], i, save)).length : 0; if (more) h += `<p class="hint">${more} more to get. ${HOW[p.lists[0]] || ''}</p>`
   opts.innerHTML = h; opts.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => put(allowed({ ...FRESH, ...READY[b.dataset.r][1] })))); opts.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => (b.dataset.d ? turn(b.dataset.k, +b.dataset.d) : change(b.dataset.k, +b.dataset.v))))
-  if (active === 'ready') { opts.querySelector('#rnd').onclick = random; opts.querySelector('#undo').onclick = () => put(JSON.parse(before)) } if (keep) opts.querySelector(keep)?.focus()
+  if (active === 'ready') { opts.querySelector('#undo').onclick = () => put(JSON.parse(before)) } if (keep) opts.querySelector(keep)?.focus()
 }
 const p3 = V()
 export function placeStyle() { // keep the labels beside the body as it turns

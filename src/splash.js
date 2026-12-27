@@ -4,7 +4,7 @@ import { R, Builder, T, frame } from './geo.js'
 import { U, plain, spray } from './render.js'
 import { scene } from './core.js'
 import { burst } from './fx.js'
-import { LAVA, molten } from './world.js'
+import { LAVA, level, molten } from './world.js'
 
 const N = 260, drops = [], M4 = new THREE.Matrix4(); let dm, crowns = [], slot = 0
 export function buildSplash() {
@@ -13,12 +13,12 @@ export function buildSplash() {
   g.setAttribute('aTint', new THREE.BufferAttribute(k, 3)); g.setAttribute('aFx', new THREE.BufferAttribute(new Float32Array(n * 2), 2))
   crowns = Array.from({ length: 5 }, () => { const mt = spray.clone(); for (const u in U) mt.uniforms[u] = U[u]; const m = new THREE.Mesh(g, mt); m.layers.set(1); m.renderOrder = 7; m.visible = false; scene.add(m); return { m, t: 9, s: 1 } })
 }
-export function ring(dir, k = 0.5) { if (molten(dir)) return; const i = slot++ % 14; U.uRip.value[i].set(dir.x * R, dir.y * R, dir.z * R, U.uTime.value); U.uRipA.value[i] = Math.min(1.2, k) }
+export function ring(dir, k = 0.5) { if (molten(dir) || level(dir) > 1) return; const i = slot++ % 14; U.uRip.value[i].set(dir.x * R, dir.y * R, dir.z * R, U.uTime.value); U.uRipA.value[i] = Math.min(1.2, k) }
 export function bubbles(dir, h, n) { const f = frame(dir); for (let i = 0; i < n && drops.length < N; i++) { const a = Math.random() * 6.28, s = Math.random() * 0.35; drops.push({ p: dir.clone().multiplyScalar(R + h + (Math.random() - 0.5) * 0.4).addScaledVector(f.X, Math.cos(a) * s).addScaledVector(f.Z, Math.sin(a) * s), v: dir.clone().multiplyScalar(0.9 + Math.random() * 0.9), up: dir.clone(), l: 0.5 + Math.random() * 0.5, air: 1 }) } }
 export const drip = (p, v, up, l, s = 1) => { if (drops.length < N) drops.push({ p, v, up, l, s }) } // one drop, thrown however you like
 export function splash(dir, n = 14, pow = 1, h = 0) {
   if (molten(dir)) return burst(dir.clone().multiplyScalar(R + LAVA + 0.1), dir, Math.min(30, n), { pow: 2.4 + pow * 2, s: 0.08 + pow * 0.07, c: 0xff7a2a, g: 9, l: 0.9 }) // lava throws sparks
-  const f = frame(dir); if (h < 0.3) ring(dir, 0.25 + pow * 0.45)
+  h += level(dir); const f = frame(dir); if (h < 0.3) ring(dir, 0.25 + pow * 0.45)
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = (0.6 + Math.random() * 1.4) * pow; if (drops.length < N) drops.push({ p: dir.clone().multiplyScalar(R + h), v: f.X.clone().multiplyScalar(Math.cos(a) * s).addScaledVector(f.Z, Math.sin(a) * s).addScaledVector(dir, (2 + Math.random() * 2.4) * pow), up: dir.clone(), l: 0.9 }) }
   if (pow >= 0.9 && h < 0.3) { const c = crowns.reduce((a, b) => (b.t > a.t ? b : a)); c.t = 0; c.s = pow; c.m.position.copy(dir).multiplyScalar(R - 0.06); c.m.quaternion.setFromUnitVectors(UP, dir) }
 }

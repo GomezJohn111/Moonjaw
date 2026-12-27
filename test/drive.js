@@ -15,7 +15,7 @@ await run(0.3)
 window.fish = async (slip = 0.15, ms = 0.9) => {
   g.press(); await run(ms); g.release(); let t = 0; while (g.G.mode !== 'bite' && t < 40) { g.step(1 / 60); t += 1 / 60; if (Math.round(t * 60) % 20 === 0) await breathe(); if (g.G.mode === 'walk') return 'no cast' }
   if (window.pauseAt === 'bite') return 'bite'; await tap(); const F = g.G.fight; if (!F || g.G.mode !== 'reel') return 'missed'; if (window.pauseAt === 'reel') return 'reel'; let secs = 0, late = 0
-  while (g.G.mode === 'reel' && secs < 120) { late = F.run ? late + 1 / 60 : 0; (F.run ? late < slip && F.tension < 0.9 : F.tension < 0.68) ? g.press() : g.release(); g.step(1 / 60); secs += 1 / 60; if (Math.round(secs * 60) % 30 === 0) await breathe() } g.release()
+  while (g.G.mode === 'reel' && secs < 120) { const bad = F.run || F.wrap || F.stuck; late = bad ? late + 1 / 60 : 0; const st = Math.abs(F.lat) > 0.45 ? -Math.sign(F.lat) : 0; g.keys.KeyA = st < 0; g.keys.KeyD = st > 0; if (F.stuck) { if (Math.round(secs * 60) % 15 === 0) { g.release(); g.press() } } else (bad ? late < slip && F.tension < 0.9 : F.tension < 0.68) ? g.press() : g.release(); g.step(1 / 60); secs += 1 / 60; if (Math.round(secs * 60) % 30 === 0) await breathe(); if (window.pauseAt === 'mid' && secs > (window.midAt || 3)) return 'mid' } g.release(); g.keys.KeyA = g.keys.KeyD = false
   const out = `${F.f.name} ${F.cm} cm rare ${F.f.rare}: ${g.G.mode} in ${secs.toFixed(1)}s`; if (g.G.mode === 'show' && window.pauseAt !== 'show') { g.shut(); await run(0.2) } return out
 }
 // hold the weapon on the nearest bird the way a person would: cross on the bird, no leading

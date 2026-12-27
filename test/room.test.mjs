@@ -1,6 +1,7 @@
 // node test/room.test.mjs : checks the shared-world rules without a browser
 import assert from 'node:assert/strict'
 import { Room, NBIRDS } from '../server/room.js'
+import { TRIPS } from '../src/data.js'
 let t = 1e6; const saved = [], room = new Room({ now: () => t, store: { load: () => null, save: (d) => saved.push(structuredClone(d)) } })
 const join = (name) => { const got = [], c = room.open((s) => got.push(JSON.parse(s))); room.recv(c, { t: 'hello', name, key: name + '-secret', look: { outfit: 2, bad: 9 } }); return { c, got, say: (m) => room.recv(c, m), last: (k) => got.findLast((m) => m.t === k), count: (k) => got.filter((m) => m.t === k).length } }
 const go = (ms) => { for (let i = 0; i < ms; i += 80) { t += 80; room.tick() } }
@@ -52,6 +53,15 @@ const n = b.count('chat'); for (let i = 0; i < 500; i++) c.say(here(at(i % 5)));
   // a changed fish is worth more, a made-up one is not, and everything calms down when the owner leaves
   k += 1e4; g.say({ t: 'caught', f: 'sardine', cm: 12 }); const plain = R.board.Gus.score; k += 1e4; g.say({ t: 'caught', f: 'sardine', cm: 12, m: 'gold' }); const more = R.board.Gus.score - plain; assert.ok(more > plain, 'mutations pay more'); k += 1e4; g.say({ t: 'caught', f: 'sardine', cm: 12, m: 'constructor' }); assert.equal(R.board.Gus.score - plain - more, plain)
   assert.equal(R.world.grav, 0); R.close(o.q); assert.equal(R.world.grav, 1); assert.equal(R.world.wx, null) }
+// houses: looked into only while the owner leaves the door open. Giants and expeditions: everybody pulls, nobody can cheat it down alone
+{ let k = 1e9; const R = new Room({ now: () => k, rand: () => 0.4 }), make = (n) => { const got = [], q = R.open((s) => got.push(JSON.parse(s))); R.recv(q, { t: 'hello', name: n, key: n }); return { q, got, say: (m) => R.recv(q, m), last: (t) => got.findLast((m) => m.t === t) } }, wait = (s) => { for (let i = 0; i < s * 4; i++) { k += 250; R.tick() } }
+  const o = make('Owen'), g = make('Gia'); o.say({ t: 'home', h: { open: false } }); g.say({ t: 'visit', to: o.q.id }); assert.equal(g.last('house').no, 1, 'a closed door stays closed'); o.say({ t: 'home', h: { open: true, put: { nonsense: { id: 'xxx' } }, evil: 'x'.repeat(99) } }); assert.equal(g.last('door').o, 1); g.say({ t: 'visit', to: o.q.id }); assert.ok(g.last('house').h); assert.ok(!JSON.stringify(g.last('house')).includes('xxx'), 'only known things are kept')
+  const spot = R.boats && [0.05, -0.29, 0.95], d = spot.map((v) => v / Math.hypot(...spot)), near = { t: 'p', d, f: [1, 0, 0], h: 1 }; o.say(near); g.say(near); R.summon('gran', d, 'here'); assert.equal(g.last('giant').k, 'gran'); o.say({ t: 'tug', w: 1 }); assert.equal(R.giant.hands.size, 0, 'not before it is here'); wait(8.25)
+  const full = R.giant.hp; o.say({ t: 'tug', w: 99 }); assert.ok(full - R.giant.hp <= 1.8, 'no superhuman pulls'); const h1 = R.giant.hp; o.say({ t: 'tug', w: 1 }); assert.equal(R.giant.hp, h1, 'not twice at once'); g.say({ t: 'tug', w: 1 }); assert.equal(R.giant.hands.size, 2); assert.ok(R.giant.max > full, 'more people, more fish')
+  for (let i = 0; i < 400 && R.giant; i++) { wait(0.5); o.say({ t: 'tug', w: 1 }); g.say({ t: 'tug', w: 1 }) } assert.deepEqual(g.last('giant').won.map((q) => q.n).sort(), ['Gia', 'Owen']); R.summon('moss', d, 'here'); wait(240); assert.equal(R.giant, null, 'it swims off by itself')
+  R.event = null; R.eventN = 1e9; o.say({ t: 'trip', x: 'join' }); g.say({ t: 'trip', x: 'join' }); assert.equal(o.last('trip').crew.length, 2); assert.equal(o.last('trip').need, 3); const S = TRIPS[R.trip.r].stops, go = (i) => { const [a, b] = S[i].map((v) => v * Math.PI / 180), q = { t: 'p', d: [Math.cos(a) * Math.sin(b), Math.sin(a), Math.cos(a) * Math.cos(b)], f: [1, 0, 0], h: 0 }; o.say(q); g.say(q) }
+  o.say({ t: 'caught', f: 'herring', cm: 25 }); assert.equal(R.trip.got, 0, 'only at the stop'); for (const i of [0, 1]) { go(i); for (let j = 0; j < 2; j++) { wait(6); o.say({ t: 'caught', f: 'herring', cm: 25 }); g.say({ t: 'caught', f: 'herring', cm: 25 }) } } assert.equal(R.trip.at, 2); assert.ok(R.giant?.trip); go(2); for (let i = 0; i < 400 && R.giant; i++) { wait(0.5); o.say({ t: 'tug', w: 1 }); g.say({ t: 'tug', w: 1 }) } assert.equal(g.last('trip').done, 1); assert.equal(R.trip, null)
+  o.say({ t: 'trip', x: 'join' }); R.close(o.q); wait(10); const o2 = make('Owen'); assert.equal(o2.last('welcome').trip.crew.length, 1, 'back in time keeps your place'); R.close(o2.q); wait(60); assert.equal(R.trip, null, 'an empty expedition ends') }
 console.log('room rules ok')
 
 // the owner's panel: needs the password, and can tick off and delete what players send

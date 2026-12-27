@@ -16,10 +16,10 @@ import { boats, grips, seatOf } from './boats.js'
 export const crowd = new Map(), muted = new Set()
 const box = () => document.getElementById('tags')
 const wearing = (q) => { const a = q.a; if (!a) return; const l = q.look; a.wear(l).then(() => { if (q.look !== l) wearing(q) }).catch(() => setTimeout(() => { if (crowd.get(q.id) === q && q.a) wearing(q) }, 1500)) } // clothes that would not load are tried again; the old ones stay on meanwhile
-export function arrive({ id, n, l, p, hp, v, z, w, dev }) {
+export function arrive({ id, n, l, p, hp, v, z, w, dev, o }) {
   if (crowd.has(id)) leave(id)
   const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = `<p hidden></p><span class="spk" hidden>${ico.speak}</span><b></b><i hidden><u></u></i>`; box().append(el)
-  const q = { id, name: n, look: tidy(l), hp: hp ?? 100, voice: !!v, el, dir: null, face: V(0, 1, 0), h: 0, mid: V(), s: null, mode: 'idle', a: null, solid: false, saidT: 0, step: 0, form: z || '', power: w || null, dev: !!dev, talks: false, frozen: 0 }; el.classList.toggle('dev', q.dev); el.querySelector('b').textContent = n; crowd.set(id, q)
+  const q = { id, name: n, look: tidy(l), hp: hp ?? 100, voice: !!v, el, dir: null, face: V(0, 1, 0), h: 0, mid: V(), s: null, mode: 'idle', a: null, solid: false, saidT: 0, step: 0, form: z || '', power: w || null, dev: !!dev, open: !!o, talks: false, frozen: 0 }; el.classList.toggle('dev', q.dev); el.querySelector('b').textContent = n; crowd.set(id, q)
   if (p) heard([id, ...p]); const first = q.look, dressed = (a) => { if (crowd.get(id) !== q) return; q.a = a; a.root.visible = false; scene.add(a.root); a.form(q.form); if (q.look !== first) wearing(q) }
   player(first).then(dressed).catch((e) => { console.warn('Could not dress a player, trying plain clothes', e); return player(tidy({})).then((a) => { dressed(a); wearing(q) }) }).catch((e) => console.error('Could not draw a player', e)); return q
 }

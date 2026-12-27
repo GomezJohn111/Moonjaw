@@ -1,4 +1,4 @@
-// Things lying about: worth picking up, eating, selling or making something out of. New ones turn up every seven minutes, the same for everybody.
+// Things lying about that recipes need. New ones turn up every seven minutes, the same for everybody.
 import * as THREE from 'three'
 import { R, V, angle, frame, ll, offset, rng } from './geo.js'
 import { G, P, persist, save, scene } from './core.js'
@@ -13,7 +13,7 @@ import { ui } from './ui.js'
 import { sfx } from './audio.js'
 import { splash } from './splash.js'
 
-const EPOCH = 420, LAND = 17, SEA = 7; let nodes = [], epoch = -1, tick = 0; export const drops = []
+const EPOCH = 420, LAND = 11, SEA = 6; let nodes = [], epoch = -1, tick = 0; export const drops = []
 const roll = (table, r) => { let k = r() * Object.values(table).reduce((a, b) => a + b, 0); for (const id in table) if ((k -= table[id]) <= 0) return id; return Object.keys(table)[0] }
 const dry = (d, id) => { const h = height(d); return h > (id === 'fen' ? 0.03 : 0.5) && h < 11 && !platformAt(d) && !blocked(d, V(0, 0, 0), 0.5) }
 function grow(e) {
@@ -54,7 +54,7 @@ export function nearby() { // returns { label, short, go }
   return null
 }
 function take(n) {
-  let c = 1; if (Math.random() < 0.08 + stat('luck') * 0.03) c = 2; give(n.id, c); sfx.pick(); gain('luck', 3); ui.toast(`${ITEMS[n.id].name}${c > 1 ? ', two of them' : ''}. ${ITEMS[n.id].does || 'Sell it, or make something with it'}`, 2600); burst(n.d.clone().multiplyScalar(R + n.h + 0.4), n.d, 7, { pow: 2, l: 0.6, s: 0.07, c: 0xfff0b0 })
+  let c = 1; if (Math.random() < 0.08 + stat('luck') * 0.03) c = 2; give(n.id, c); sfx.pick(); gain('luck', 3); ui.toast(`${ITEMS[n.id].name}${c > 1 ? ', two of them' : ''}. ${ITEMS[n.id].does || 'You can make something with it, under Craft'}`, 2600); burst(n.d.clone().multiplyScalar(R + n.h + 0.4), n.d, 7, { pow: 2, l: 0.6, s: 0.07, c: 0xfff0b0 })
   drop(n); const i = drops.indexOf(n); if (i >= 0) drops.splice(i, 1); else { nodes.splice(nodes.indexOf(n), 1); if (save.picked?.e !== epoch) save.picked = { e: epoch, l: [] }; save.picked.l.push(n.key) } persist(); G.hud?.()
 }
 // how a thing rests when nobody holds it: tall ones have toppled over, and everything follows the slope and sinks in a little

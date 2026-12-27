@@ -7,21 +7,36 @@ export const REGIONS = [
   { id: 'tropic', name: 'Coral Shallows', lat: -35, lon: -55, r: 0.3, grass: 0x92b858, grass2: 0x66a050 },
   { id: 'fen', name: 'Willow Fen', lat: -40, lon: 40, r: 0.32, grass: 0x8a9a4a, grass2: 0x5f7a3c },
   { id: 'ember', name: 'Ember Isle', lat: 30, lon: -95, r: 0.32, grass: 0x8a7a50, grass2: 0x6a5a40 },
+  { id: 'town', name: 'Little Haven', lat: 10, lon: -52, r: 0.2, grass: 0xb4c062, grass2: 0x84a44a },
 ]
+// Seasons: a new one every Monday, from the real calendar, so each comes round again after four weeks
+export const SEASONS = [
+  { id: 'spring', name: 'Blossom week', fest: 'The Blossom Cup', note: 'Petals in the air, and two fish that only come now', leaves: [0xf0a8c4, 0xf6c0d2, 0x9cbc5c, 0xeab0c8], col: 0xf6b0c8 },
+  { id: 'summer', name: 'Midsummer week', fest: 'The Midsummer Cup', note: 'Long warm days, and two fish that only come now', leaves: null, col: 0xf6d860 },
+  { id: 'autumn', name: 'Harvest week', fest: 'The Harvest Cup', note: 'Falling leaves, and two fish that only come now', leaves: [0xd8692c, 0xe8a03a, 0xc4502c, 0xa8a048], col: 0xe08a3a },
+  { id: 'winter', name: 'Lantern week', fest: 'The Lantern Cup', note: 'A little snow everywhere, and two fish that only come now', leaves: [0xb4c8c4, 0xd0dcdc, 0x98b4a4], col: 0xf4f8ff },
+]
+export const seasonAt = (ms = Date.now()) => SEASONS[Math.floor((ms / 864e5 + 3) / 7) % 4]
+export const seasonLeft = (ms = Date.now()) => 7 - Math.floor((ms / 864e5 + 3) % 7) // days
 export const OPEN = { id: 'open', name: 'Open Water' } // everywhere far from land: boats only
 // Small stretches of water with fish of their own, on top of the usual ones. ll: degrees north and east; on: metres from the middle of an island; r: how far they reach
-const DROP = [-77, 156] // the middle of the Long Drop. Keep it 60 m or more from land: its storm reaches 57 m
+const DROP = [56, 178] // the middle of the Long Drop. Keep it 60 m or more from land: its storm reaches 57 m
 export const WATERS = [
   { id: 'wreck', name: 'The Old Wreck', ll: [22, -34], r: 24, hint: 'The sunken ship between the quay and Ember Isle' },
-  { id: 'trench', name: 'The Long Drop', ll: DROP, r: 26, hint: 'The deepest water there is, in the open sea at the bottom of the world' },
+  { id: 'trench', name: 'The Long Drop', ll: DROP, r: 26, hint: 'The deepest water there is, in the open sea halfway between Frostcap and Ember Isle' },
   { id: 'ice', name: 'The Ice Hole', on: ['frost', -4.2, 4.2], r: 6.5, hint: "The round pond beside Yuki's cabin" },
   { id: 'maple', name: 'Maple Deep', on: ['lake', -6, -14], r: 12, hint: 'The dark end of the lake at Maple Mirror' },
+  // pool: these exist only where the game puts them, never on the open sea (world.js)
+  { id: 'grotto', name: 'The Glow Grotto', ll: [-20, -17.9], r: 3, pool: true, hint: 'A cave under the sea, south-west of the quay and just east of a small isle. Look for blue sparks on the water, dive, and swim in' },
+  { id: 'sky', name: 'Cloud Pond', ll: [53.5, 5], r: 3, pool: true, hint: 'On the island in the sky, far north of the quay. Stand in the ring of stones on the small isle below, and the wind lifts you up' },
+  { id: 'mist', name: 'The Wandering Isle', ll: [-14, 60], r: 17, pool: true, hint: 'Beside an island that comes and goes. Watch the chat for news of fog' },
   { id: 'lava', name: 'The Crater', on: ['ember', 0, 0], r: 3.3, hint: 'The lava on top of Ember Isle. Only the obsidian rod can go in' },
 ]
 // Places that bite back. Red flags float round the edge of each
+// hp: how much it takes to beat one of them, back: seconds until it returns, pay: coins
+export const FOES = { shark: { name: 'Shark', done: 'One shark less', hp: 90, back: 120, pay: 40 }, jelly: { name: 'Jellyfish', done: 'One jellyfish less', hp: 26, back: 90, pay: 10 }, serpent: { name: 'The sea serpent', done: 'The sea serpent is beaten', hp: 320, back: 300, pay: 260 }, arm: { name: 'Tentacle', done: 'One arm less', hp: 66, back: 50, pay: 15 }, deep: { name: 'The thing at the bottom', done: 'The thing at the bottom gives up', hp: 6, back: 300, pay: 400 } } // the last one goes back down once six of its arms are beaten
 export const DANGERS = [
   { id: 'serpent', kind: 'serpent', name: 'Serpent Deep', ll: [-8, -118], r: 42, warn: 'Something very long lives here. It chases boats' },
-  { id: 'alley', kind: 'shark', name: 'Shark Alley', ll: [3, -50], r: 33, n: 5, warn: 'Sharks. They chase swimmers and ram boats' },
   { id: 'grey', kind: 'shark', name: 'The Grey Water', ll: [-32, 104], r: 38, n: 6, warn: 'Sharks. They chase swimmers and ram boats' },
   { id: 'jelly', kind: 'jelly', name: 'Jelly Drift', ll: [-60, -92], r: 34, n: 26, warn: 'Jellyfish. They drift towards swimmers' },
   { id: 'kraken', kind: 'kraken', name: 'The Long Drop', ll: DROP, r: 33, n: 8, warn: 'Something enormous lives down there. Do not dive' },
@@ -109,11 +124,44 @@ export const FISH = [
   F('heart', 'Heart of the Mountain', 'lava', 5, 'night', 120, 180, 1400, 1.1, 'The island goes quiet when it leaves the lava. Then it beats again.'),
   F('bonelord', 'The Bone Lord', 'lava', 5, 'dusk', 200, 320, 1800, 1.6, 'Finished living long ago, and did not let that stop him.'),
   F('vane', 'Weathervane Marlin', 'open', 3, 'storm', 170, 310, 270, 1.7, 'Always points at the worst of it, then goes there.'),
+  // cousins: the same shape as another fish in other colours. like: whose shape, hue: colour at the head and at the tail
+  ...[
+    ['sardine', [[1.5, 1.1, 0.6], [0.7, 0.9, 1.5]], 'penny', 'Market Penny', 'town', 0, 'any', 8, 16, 12, 1, 'Small change. Very easily spent.'],
+    ['perch', [[0.7, 1.2, 1.3], [1.4, 0.7, 0.5]], 'cobble', 'Cobblestone Bass', 'town', 0, 'any', 20, 40, 18, 1, 'Holds up half the harbour wall and never mentions it.'],
+    ['koi', [[0.5, 0.9, 1.6], [1.5, 1.3, 0.8]], 'gingham', 'Gingham Koi', 'town', 2, 'day', 30, 62, 84, 1.15, 'Turns up wherever there is a picnic.'],
+    ['lamplighter', [[1.7, 1, 0.5], [0.6, 0.5, 1.4]], 'curfew', 'Curfew Fish', 'town', 3, 'night', 40, 78, 170, 1.15, 'Goes from door to door making sure everyone got home.'],
+    ['tench', [[0.4, 1.7, 1.5], [0.5, 0.7, 1.8]], 'glint', 'Glint Tench', 'grotto', 1, 'any', 20, 42, 74, 1.1, 'Ate one glowing shell, years ago. Still going.'],
+    ['diver', [[1.3, 0.6, 1.8], [0.5, 1.5, 1.7]], 'crystalback', 'Crystalback', 'grotto', 3, 'any', 44, 88, 300, 0.95, 'The cave grew around it. It has asked for the cave back.'],
+    ['narling', [[0.6, 1.6, 1.9], [1.6, 0.8, 1.8]], 'echo', 'The Echo', 'grotto', 4, 'any', 110, 170, 640, 1.35, 'You hear it first. You hear it second, too.'],
+    ['ray', [[1.7, 1.7, 1.9], [1.2, 1.4, 1.9]], 'cirrus', 'Cirrus Ray', 'sky', 2, 'any', 50, 110, 130, 1.2, 'Mostly weather. Folds up small when it is tired.'],
+    ['parasol', [[1.8, 1.5, 1], [1.5, 1.1, 1.8]], 'kitefin', 'Kitefin Angel', 'sky', 1, 'any', 18, 38, 60, 0.75, 'Swims in rain before it has landed.'],
+    ['sunking', [[1.6, 1.6, 2], [0.7, 1, 1.9]], 'skylord', 'The Cloud Sultan', 'sky', 4, 'any', 120, 190, 700, 1.2, 'Rains on whoever forgets his birthday.'],
+    ['mudcat', [[0.8, 1.1, 1.3], [0.5, 0.6, 0.9]], 'fogwhisker', 'Fog Whisker', 'mist', 1, 'any', 36, 74, 90, 1.15, 'Knows the way. Will not say to where.'],
+    ['cod', [[1.5, 1.6, 1.6], [0.8, 0.9, 1.1]], 'stowaway', 'Stowaway Cod', 'mist', 3, 'any', 60, 110, 320, 1.1, 'Has been round the planet nine times without a ticket.'],
+    ['discus', [[1.9, 0.9, 1.4], [1.8, 1.4, 1.7]], 'blossom', 'Blossom Discus', 'harbor', 1, 'any', 14, 28, 60, 0.8, 'Falls off a tree every spring and swims away.', 'spring'],
+    ['smelt', [[1, 1.7, 0.8], [1.8, 1.7, 0.9]], 'daffodil', 'Daffodil Smelt', 'lake', 2, 'any', 12, 24, 110, 1, 'The first to arrive and the first to complain of the cold.', 'spring'],
+    ['jester', [[1.9, 1.4, 0.4], [1.8, 0.6, 0.6]], 'melon', 'Melon Wrasse', 'tropic', 1, 'any', 16, 34, 62, 0.95, 'Best served in slices, it says, and laughs too long.', 'summer'],
+    ['sunfish', [[1.9, 1.5, 0.5], [1.7, 1, 0.4]], 'solstice', 'Solstice Sunfish', 'open', 3, 'any', 130, 280, 300, 1.1, 'On the longest day it forgets to go home.', 'summer'],
+    ['button', [[1.9, 0.9, 0.3], [1.5, 0.6, 0.2]], 'pumpkinfish', 'Pumpkin Puffer', 'fen', 1, 'any', 16, 32, 64, 0.72, 'Hollow, with a candle in it. Do not ask who lights it.', 'autumn'],
+    ['carp', [[1.7, 0.7, 0.3], [1.3, 1.1, 0.3]], 'harvest', 'Harvest Carp', 'lake', 2, 'any', 40, 80, 130, 1.05, 'Fat, golden and entirely satisfied.', 'autumn'],
+    ['aurora', [[1.9, 1.5, 0.8], [1.8, 0.7, 0.6]], 'candlefish', 'Candle Char', 'harbor', 2, 'any', 30, 62, 120, 1.1, 'Four of them in a row, and it is nearly the holidays.', 'winter'],
+    ['pike', [[1.9, 1.9, 2], [1.3, 0.5, 0.5]], 'ribbon', 'Ribbon Pike', 'frost', 2, 'any', 50, 100, 140, 1.45, 'Somebody has already wrapped it.', 'winter'],
+  ].map(([like, hue, ...a]) => ({ ...F(...a.slice(0, 11)), like, hue, ...(a[11] && { season: a[11] }) })),
 ]
 // The parts of a day: e is how high the sun stands here (-1 to 1). kind is the weather.
 export const partOf = (e, rising) => (e < -0.35 ? 'night' : e < 0.5 ? (rising ? 'dawn' : 'dusk') : 'day')
-export const bites = (f, e, part, kind) => ({ any: true, day: e > 0, night: e < 0, dawn: part === 'dawn', dusk: part === 'dusk', storm: kind === 'storm', snow: kind === 'snow' || kind === 'blizzard' })[f.when]
+export const bites = (f, e, part, kind) => ({ any: true, day: e > 0, night: e < 0, dawn: part === 'dawn', dusk: part === 'dusk', storm: kind === 'storm', snow: kind === 'snow' || kind === 'blizzard' })[f.when] && (!f.season || f.season === seasonAt().id)
 export const WHEN = { any: 'Any time', day: 'By day', night: 'By night', dawn: 'Only at dawn', dusk: 'Only at dusk', storm: 'Only in a thunderstorm', snow: 'Only while it snows' }
+
+// How a fish fights once it is hooked. Anything not listed simply runs now and then
+const WAYS = { wrap: 'eel asheel gar thunder firefly mudcat boglantern tench mossback ghost glint fogwhisker curfew ribbon', dive: 'ray mitten dabber gurnard lantern furnace diver anchor gulper abyss glacier cod crystalback cirrus stowaway cobble solstice', leap: 'vane sword postcard tuna aurora phoenix koi narling drake sunking dart obsidian grayling gingham echo skylord kitefin candlefish daffodil' }
+export const wayOf = (id) => Object.keys(WAYS).find((w) => WAYS[w].split(' ').includes(id)) || 'run'
+export const WAY_TIP = { run: 'Reel while it rests. Let go when it runs', wrap: 'Winds the line round the weeds. Steer it the other way, and let go if it gets caught', dive: 'Dives and sticks to the bottom. Tap quickly to shake it loose', leap: 'Jumps again and again. Let go the moment it leaves the water' }
+// Fish mastery: up to three stars for each kind. e: what the log says about it
+export const starsOf = (f, e) => (e ? [e.best >= f.cm[0] + (f.cm[1] - f.cm[0]) * 0.7, e.best >= f.cm[0] + (f.cm[1] - f.cm[0]) * 0.92, !!Object.keys(e.m || {}).length || e.n >= 25] : [false, false, false])
+export const starCm = (f, k) => Math.ceil(f.cm[0] + (f.cm[1] - f.cm[0]) * k)
+export const starCount = (log) => FISH.reduce((n, f) => n + starsOf(f, log[f.id]).filter(Boolean).length, 0)
+export const STAR_PRIZES = [[5, 60], [15, 150], [30, 300], [50, 500], [80, 900], [120, 1500], [170, 2500]] // stars, coins
 
 // Once in a while a fish comes out different. x: how many times the price, w: how often compared with the others
 export const MUTS = {
@@ -138,21 +186,57 @@ export const ITEMS = Object.fromEntries([
   N('acorn', 'Acorn', 3, 'A whole tree, if you have a hundred years.'), N('feather', 'Feather', 5, 'Dropped by somebody in a hurry.'), N('shroom', 'Fen mushroom', 7, 'Glows faintly. Do not ask why.'), N('herbs', 'Mountain herbs', 6, 'Smells like a tidy kitchen.'),
   N('driftwood', 'Driftwood', 4, 'Has seen more of the world than you.'), N('seaglass', 'Sea glass', 8, 'A bottle, after thirty years of thinking about it.'), N('icecrystal', 'Ice crystal', 14, 'Never melts. Nobody has asked it why.'), N('emberstone', 'Ember stone', 18, 'Still warm. Thrown out by the volcano.'), N('pearl', 'Pearl', 40, 'An oyster was annoyed for years to make this.'),
   N('starpiece', 'Piece of a star', 60, 'Fell last night. Hums a little.'), N('bottle', 'Message in a bottle', 10, 'Somebody wanted to be found.', { use: { open: 1 }, does: 'Open it and see' }),
+  // from the garden and the crab pots at Little Haven
+  N('carrot', 'Carrot', 6, 'Grown by you. Slightly bent, like all the best ones.'), N('tomato', 'Tomato', 7, 'Still warm from the sun.'), N('pumpkin', 'Pumpkin', 14, 'It takes two hands and some pride.'), N('sunflower', 'Sunflower', 16, 'Turns round to see who came in.'), N('crabs', 'Basket of crabs', 18, 'They have opinions about the basket.'),
+  // cooked in the café
+  N('stew', "Fisher's stew", 26, 'Tastes of a good day on the water.', { use: { power: 5, heal: 1, for: 360 }, does: 'Reel harder for 6 minutes, and feel better' }), N('skewer', 'Harbour skewer', 26, 'Lunch on a stick, for people with somewhere to be.', { use: { speed: 5, for: 360 }, does: 'Run faster for 6 minutes' }), N('pie', 'Stargazy pie', 44, 'The fish look out of the crust, wishing you well.', { use: { luck: 6, for: 360 }, does: 'Six minutes of luck' }), N('chowder', 'Crab chowder', 48, 'So thick that the spoon stands up.', { use: { breath: 7, rest: 1, for: 480 }, does: 'Full energy, and you last far longer for 8 minutes' }), N('platter', 'The Haven platter', 120, 'Everything the island is proud of, on one plate.', { use: { luck: 6, power: 5, speed: 4, breath: 5, rest: 1, heal: 1, for: 600 }, does: 'Better at everything for 10 minutes' }),
+  // from the hook. keep: these cannot be sold
+  N('lockbox', 'Locked box', 0, 'It rattles. Edda would know what is in it, if she could remember.', { keep: true, use: { box: 1 }, does: 'Opens with a small brass key' }), N('letters', "Edda's letters", 0, 'All of them so far, in order.', { keep: true, use: { read: 1 }, does: 'Read them again' }), N('brasskey', 'Small brass key', 0, 'Smells of smoke and red leaves.', { keep: true, does: 'Opens every one of the locked boxes' }),
 ].map((q) => [q.id, q]))
-// what turns up in each place, and how often
+// what turns up in each place, and how often. Only things a recipe under Craft asks for
 export const FORAGE = {
-  harbor: { worm: 5, clover: 2, driftwood: 3, seaglass: 2, berries: 2, bottle: 1 }, lake: { acorn: 6, berries: 3, honey: 2, worm: 3, feather: 2 }, frost: { icecrystal: 2, herbs: 5, feather: 3 }, tropic: { coconut: 5, seaglass: 3, driftwood: 2, bottle: 1.5 },
-  fen: { shroom: 6, herbs: 2, worm: 3, clover: 2, honey: 1 }, ember: { emberstone: 4, driftwood: 2, feather: 1 }, sea: { pearl: 2, seaglass: 3, driftwood: 1 },
+  harbor: { clover: 2, driftwood: 3, seaglass: 2, berries: 3 }, lake: { acorn: 6, berries: 3, honey: 2, feather: 2 }, frost: { herbs: 5, feather: 3 }, tropic: { seaglass: 4, driftwood: 3, honey: 1 },
+  town: { berries: 2, clover: 1, honey: 1, driftwood: 2 }, fen: { shroom: 6, herbs: 2, clover: 2, honey: 1 }, ember: { emberstone: 4, driftwood: 2, feather: 1 }, sea: { pearl: 2, seaglass: 3, driftwood: 1 },
 }
 // give: what comes out, and how many. extras: a rod design to keep
 export const RECIPES = [
   { give: ['dough', 3], from: { acorn: 1, berries: 1 } }, { give: ['fly', 2], from: { feather: 1, clover: 1 } }, { give: ['glowbait', 2], from: { shroom: 1, seaglass: 1 } }, { give: ['spicebait', 2], from: { emberstone: 1, herbs: 1 } }, { give: ['goldbait', 2], from: { honey: 1, pearl: 1 } },
   { extra: 'candyrod', name: 'Candy cane rod', note: 'A rod design to keep. Sticky in the rain.', from: { honey: 3, berries: 3, driftwood: 1 } }, { extra: 'goldrod', name: 'Golden rod', note: 'A rod design to keep. For showing off.', from: { starpiece: 3, pearl: 2, driftwood: 1 } }, { extra: 'lamprig', name: 'Lantern pole for boats', note: 'A light for the bow of any boat you steer.', from: { shroom: 3, driftwood: 3, seaglass: 2 } },
 ]
+// what the café cooks. fish: how many fish from your bag, rare: how rare at least
+export const MEALS = [{ id: 'stew', fish: 1, from: { carrot: 1 } }, { id: 'skewer', fish: 1, from: { tomato: 1 } }, { id: 'pie', fish: 2, from: { pumpkin: 1 } }, { id: 'chowder', fish: 0, from: { crabs: 1, carrot: 1 } }, { id: 'platter', fish: 1, rare: 2, from: { crabs: 1, tomato: 1, pumpkin: 1 } }]
+// what grows in the community garden. mins: real minutes, also while you are away
+export const CROPS = { carrot: { mins: 5, n: 3 }, tomato: { mins: 8, n: 3 }, pumpkin: { mins: 14, n: 2 }, sunflower: { mins: 10, n: 3 } }, POTS = 10
+
+// Your own house at Little Haven. Spots: x, z, turn; wall ones also y. Everything you buy can stand in as many places as you like
+export const PLACES = {
+  back: { name: 'By the back wall', x: 0.1, z: -2.5, turn: 0 }, corner: { name: 'Back corner', x: 2.5, z: -2.4, turn: 0 }, right: { name: 'Right side', x: 2.9, z: -0.1, turn: -1.571 }, left: { name: 'Left side', x: -2.95, z: 0.5, turn: 1.571 }, middle: { name: 'Middle of the room', x: 0.6, z: -0.5, turn: 0 }, doorleft: { name: 'Left of the door', x: -2.6, z: 2.2, turn: 0.8 }, doorright: { name: 'Right of the door', x: 2.6, z: 2.1, turn: -0.8 },
+  wallback: { name: 'Back wall', wall: 1, x: 0.1, y: 2.3, z: -2.9, turn: 0 }, wallleft: { name: 'Left wall', wall: 1, x: -3.38, y: 1.75, z: -0.4, turn: 1.571 }, wallright: { name: 'Right wall', wall: 1, x: 3.38, y: 1.85, z: 1.1, turn: -1.571 },
+}
+const U = (name, cost, model, size, more) => ({ name, cost, model, size, ...more }) // size: how big it is in the room, in metres
+export const FURN = {
+  tank: U('Fish tank', 80, 'tank', 1.2, { fish: 3 }), bigtank: U('Grand aquarium', 260, 'tank', 1.65, { fish: 5 }), table: U('Table', 40, 'table', 1.5), chair: U('Chair', 20, 'chair', 0.6), shelf: U('Bookshelf', 45, 'shelf', 1.7), stove: U('Stove', 60, 'stove', 2), counter: U('Kitchen counter', 70, 'counter', 1.9), seat: U('Log bench', 25, 'seat', 1.3), barrel: U('Barrel', 15, 'barrel', 0.7), crate: U('Crate of apples', 12, 'crate', 0.65),
+  chest: U('Treasure chest', 110, 'chest', 0.95), scope: U('Telescope', 140, 'scope', 0.9), cauldron: U('Cauldron', 90, 'cauldron', 0.95), postbox: U('Post box', 55, 'postbox', 0.55), snowman: U('Snowman', 95, 'snowman', 1.0), gnome: U('Garden gnome', 35, 'gnome', 0.45), duck: U('Very big duck', 160, 'bigduck', 1.1), coral: U('Pink coral', 45, 'coral0', 0.9), clam: U('Giant clam', 65, 'clam', 0.95), shroomy: U('Fen mushrooms', 45, 'mushrooms', 1.0), palmy: U('Potted palm', 60, 'palm', 1.5, { pot: 1, tint: { 6: 0x6aa84a } }), lilac: U('Little willow', 70, 'willow', 1.4, { pot: 1, tint: { 6: 0x9ab850 } }),
+  minilight: U('Tiny lighthouse', 180, 'lighthouse', 0.85), miniwreck: U('Tiny shipwreck', 170, 'wreck', 1.2), minifountain: U('Fountain', 320, 'fountain', 1.4), minivolcano: U('Tiny volcano', 150, 'vent', 1.0),
+  plaque: U('Mounted fish', 60, 'plaque', 1, { wall: 1, fish: 1 }), looking: U('Mirror', 40, 'mirror', 1.2, { wall: 1 }), oars: U('Old oar', 20, 'oar', 1.7, { wall: 1, lie: 1 }), ring: U('Lifebuoy', 30, 'ring', 0.9, { wall: 1 }), seaview: U('Painting of the sea', 55, 'seaview', 1.3, { wall: 1 }), sunset: U('Painting of a sunset', 55, 'sunset', 1.3, { wall: 1 }), harpoony: U('Harpoon on hooks', 70, 'harpoon', 1.4, { wall: 1, lie: 1 }),
+  // one for each season, sold only in that week and yours for good
+  blossomtree: U('Blossom tree', 90, 'leafy0', 1.5, { pot: 1, tint: { 6: 0xffb8d4 }, season: 'spring' }), parasoly: U('Garden parasol', 90, 'umbrella', 1.5, { season: 'summer' }), jack: U('Pumpkin lantern', 90, 'jack', 0.8, { season: 'autumn' }), firtree: U('Fir with lights', 90, 'firtree', 1.2, { season: 'winter' }),
+}
+export const WALLS = [['Peach', 0xe8b48c], ['Cream', 0xf0e0c0], ['Sea green', 0x9cc8bc], ['Sky', 0xa8c4dc], ['Lilac', 0xc8b4d4], ['Rose', 0xe8a8a0], ['Mustard', 0xe0b860], ['Forest', 0x8aa880]], RUGS = [['Blue', 0x3f6f90, 0xf0dcb0], ['Red', 0xb8503c, 0xe8c878], ['Green', 0x4a7a5a, 0xf0dcb0], ['Purple', 0x7a5a80, 0xf0dcb0], ['Orange', 0xe0843c, 0xfaf2e2], ['Grey', 0x5a6478, 0xe8e8e0]], WOODS = [['Cream', 0xf6ead2], ['Brown', 0x7a4a34], ['White', 0xfafafa], ['Honey', 0xc8964a]]
+export const HOUSE = { open: true, wall: 0, rug: 0, wood: 0, put: { back: { id: 'table' }, corner: { id: 'stove' } } }
+export const tidyHouse = (h) => { // whatever is sent in, only real furniture in real places comes out
+  const o = { open: h?.open !== false, wall: 0, rug: 0, wood: 0, put: {} }; for (const [k, l] of [['wall', WALLS], ['rug', RUGS], ['wood', WOODS]]) if (Number.isInteger(h?.[k]) && l[h[k]]) o[k] = h[k]
+  if (h?.put && typeof h.put === 'object') for (const k of Object.keys(PLACES)) { const q = Object.hasOwn(h.put, k) && h.put[k], F2 = q && typeof q.id === 'string' && Object.hasOwn(FURN, q.id) && FURN[q.id]; if (!F2 || !F2.wall !== !PLACES[k].wall) continue; o.put[k] = { id: q.id }; if (F2.fish && Array.isArray(q.f)) o.put[k].f = q.f.slice(0, F2.fish).filter((e) => Array.isArray(e) && FISH.some((f) => f.id === e[0])).map(([a, m]) => [a, typeof m === 'string' && Object.hasOwn(MUTS, m) ? m : '']) }
+  return o
+}
 // what you get better at. One point for every level; levels come from doing things
 export const STATS = {
   luck: { name: 'Luck', desc: 'Rarer fish, odd-coloured fish and better finds' }, speed: { name: 'Speed', desc: 'Walk, run and swim faster' }, power: { name: 'Strength', desc: 'Reel harder, and the line takes more' }, breath: { name: 'Stamina', desc: 'Swim further and stay under longer' }, trade: { name: 'Charm', desc: 'Everything you sell is worth more' },
 }
+// your level as an angler: everything you do adds to it
+export const rankOf = (xp) => { let n = Object.values(xp || {}).reduce((a, b) => a + b, 0), lv = 1; while (n >= 60 + lv * 40) { n -= 60 + lv * 40; lv++ } return { lv, xp: Math.floor(n), need: 60 + lv * 40 } }
+const TITLES = ['Small fry', 'Deckhand', 'Bait carrier', 'Line holder', 'Angler', 'Old hand', 'Sea dog', 'Harbour name', 'Storm chaser', 'Legend of the quay']
+export const titleOf = (lv) => TITLES[Math.min(TITLES.length - 1, Math.floor((lv - 1) / 3))]
 export const TOP = 10, needXp = (lv) => 40 + lv * 30
 export const levelOf = (xp) => { let lv = 1; while (xp >= needXp(lv)) { xp -= needXp(lv); lv++ } return { lv, xp, need: needXp(lv) } }
 
@@ -173,6 +257,16 @@ export const EVENTS = {
   erupt: { name: 'The volcano is waking up', soon: 'Ember Isle is about to erupt', at: 'ember', len: 100, own: 3 }, stars: { name: 'Falling stars', soon: 'Stars are falling', len: 100, own: 3 }, frenzy: { name: 'Fish frenzy', soon: 'The fish have gone mad', len: 120, own: 4 }, moon: { name: 'Moon hour', soon: 'Everything weighs less', len: 75 },
   bolts: { name: 'Lightning storm', soon: 'The sky is angry', len: 60 }, quake: { name: 'Earthquake', soon: 'The ground is moving', len: 25 }, doom: { name: 'Meteors', soon: 'The sky is falling', len: 60 },
 }
+// The giants: far too big for one person, though one patient person can do it. hue: colours of the head and the tail, len: metres
+export const GIANTS = {
+  gran: { name: 'Grandmother Carp', like: 'carp', len: 7, hue: [[0.95, 1.05, 0.9], [0.8, 0.85, 0.8]] }, baron: { name: 'The Silver Baron', like: 'tuna', len: 8, hue: [[1.2, 1.25, 1.35], [0.8, 0.95, 1.2]] }, moss: { name: 'Old Mossy', like: 'mudcat', len: 7.4, hue: [[0.8, 1.15, 0.6], [0.5, 0.85, 0.5]] },
+}
+export const GIANT = { first: 660, every: 1080, len: 210, share: 58 } // seconds, and how much pulling each person who joins adds
+export const HAUL = { beat: 8, rest: 5.2 }, LINE = 27 // it rests, then thrashes; and how far a line will reach
+export const GIANT_AT = { harbor: [-17, 3, 'off the jetty at Pelican Quay'], town: [6.6, -36.4, 'east of Little Haven'], lake: [44, 43.8, 'in the bay below Maple Mirror'], frost: [-10.7, 115.3, 'below Frostcap'], tropic: [-44.9, -47.8, 'off Coral Shallows'], ember: [23.3, -76.8, 'off Ember Isle'] }
+export const TRIPS = [
+  { name: 'The northern loop', stops: [[28, -50], [44, -60], [44, -36]] }, { name: 'The long lunch', stops: [[33, -36], [36, -12], [25, -24]] }, { name: 'The western round', stops: [[-6, -68], [4, -90], [12, -76]] }, { name: 'The far corner', stops: [[45, -48], [60, -80], [50, -64]] },
+]
 export const EVERY = { event: 420, first: 200 } // seconds between things that happen by themselves
 
 // Dev Mode. powers: a bolt you throw with R. dmg: how much it hurts; freeze: seconds; heal: for you and those near you
@@ -187,7 +281,7 @@ export const COLLECT = {
   harbor: { name: 'Golden captain coat', where: 'Change your look, Clothes' }, lake: { name: 'Autumn coat', where: 'Change your look, Clothes' }, frost: { name: 'Aurora parka', where: 'Change your look, Clothes' }, tropic: { name: 'Sunset shirt', where: 'Change your look, Clothes' },
   fen: { name: 'Frog hat', where: 'Change your look, Hat' }, ember: { name: 'Ember boat paint', where: 'Menu, Your boat' }, open: { name: 'Deep sea boat paint', where: 'Menu, Your boat' },
 }
-export const setOf = (id) => FISH.filter((f) => f.at === id && f.rare < 4)
+export const setOf = (id) => FISH.filter((f) => f.at === id && f.rare < 4 && !f.season)
 
 // Contests: every so often everyone gets five minutes to land the biggest fish in one place. Times in seconds.
 export const FEST = { every: 900, first: 420, notice: 60, len: 300, prize: [80, 45, 25], rest: 10 }
@@ -197,6 +291,8 @@ export const TOWN = [
   { name: 'Smoked fish for winter', ask: 'fish from Maple Mirror or Frostcap', at: ['lake', 'frost'], need: 20, gives: 'A fountain in the square' },
   { name: 'Something to show off', ask: 'uncommon fish or better', rare: 1, need: 20, gives: 'Fireworks anyone can set off' },
   { name: 'The long table', ask: 'fish of any kind', need: 60, gives: 'The Golden Gull, a fast boat for everyone' },
+  { name: 'A market for Little Haven', ask: 'fish from Little Haven or the open water', at: ['town', 'open'], need: 20, gives: 'Market stalls at Little Haven, with a free taste every day' }, { name: 'Light for the cottages', ask: 'fish of any kind', need: 45, gives: 'Lanterns over the square at Little Haven' },
+  { name: 'Water for the square', ask: 'uncommon fish or better', rare: 1, need: 30, gives: 'A fountain at Little Haven' }, { name: 'Something to remember', ask: 'rare fish or better', rare: 2, need: 18, gives: 'A golden statue at Little Haven' },
 ]
 export const FEAST = [ // after that the town keeps ordering, for coins
   { name: 'Market day', ask: 'fish of any kind', need: 40, gives: 'Coins for everyone' }, { name: 'Sea food', ask: 'fish from the beach or the open water', at: ['tropic', 'open'], need: 24, gives: 'Coins for everyone' }, { name: 'The good plates', ask: 'rare fish or better', rare: 2, need: 15, gives: 'Coins for everyone' },
@@ -224,8 +320,8 @@ export const BIRDS = [
 // Animals that live on land. You can say hello to them. gives: what they might bring you
 export const ANIMALS = [
   { id: 'rabbit', name: 'Rabbit', at: ['harbor', 'lake'], n: 7, v: 3.2, shy: 3.4, hop: 1, gives: 'clover', note: 'All ears.' }, { id: 'sheep', name: 'Sheep', at: ['harbor'], n: 5, v: 0.9, gives: 'herbs', note: 'Counts people to get to sleep.' }, { id: 'squirrel', name: 'Squirrel', at: ['lake'], n: 5, v: 3.4, shy: 3, hop: 1, gives: 'acorn', note: 'Has forgotten where everything is.' },
-  { id: 'fox', name: 'Fox', at: ['lake', 'frost'], n: 4, v: 2.6, shy: 4, gives: 'berries', note: 'Knows a shortcut. Will not share it.' }, { id: 'penguin', name: 'Penguin', at: ['frost'], n: 6, v: 0.9, waddle: 1, gives: 'icecrystal', note: 'Always dressed for dinner.' }, { id: 'crab', name: 'Crab', at: ['tropic'], n: 7, v: 1.5, side: 1, gives: 'seaglass', note: 'Goes sideways about everything.' },
-  { id: 'turtle', name: 'Turtle', at: ['tropic'], n: 3, v: 0.35, gives: 'pearl', note: 'Was here first. Will be here last.' }, { id: 'frogling', name: 'Frog', at: ['fen'], n: 7, v: 2.4, hop: 1, gives: 'worm', note: 'Has written a song. It is one note.' }, { id: 'salamander', name: 'Fire salamander', at: ['ember'], n: 5, v: 1.6, gives: 'emberstone', note: 'Finds you a little chilly.' },
+  { id: 'fox', name: 'Fox', at: ['lake', 'frost'], n: 4, v: 2.6, shy: 4, gives: 'berries', note: 'Knows a shortcut. Will not share it.' }, { id: 'penguin', name: 'Penguin', at: ['frost'], n: 6, v: 0.9, waddle: 1, gives: 'feather', note: 'Always dressed for dinner.' }, { id: 'crab', name: 'Crab', at: ['tropic'], n: 7, v: 1.5, side: 1, gives: 'seaglass', note: 'Goes sideways about everything.' },
+  { id: 'turtle', name: 'Turtle', at: ['tropic'], n: 3, v: 0.35, gives: 'pearl', note: 'Was here first. Will be here last.' }, { id: 'frogling', name: 'Frog', at: ['fen'], n: 7, v: 2.4, hop: 1, gives: 'shroom', note: 'Has written a song. It is one note.' }, { id: 'salamander', name: 'Fire salamander', at: ['ember'], n: 5, v: 1.6, gives: 'emberstone', note: 'Finds you a little chilly.' },
 ]
 
 // Things to trade fish for. cost is worth in fish; steps are bought in order.
@@ -267,6 +363,7 @@ export const BOATS = [
   { region: 'lake', at: [-3.6, -4], yaw: 0.8, col: 0xd09a40 }, { region: 'tropic', at: [4.8, 14.2], yaw: 0.2, col: 0x2f9a86 }, { region: 'fen', at: [-8.5, -2.5], yaw: 3.6, col: 0x6a8a4a }, { region: 'frost', coast: 1, yaw: 0, col: 0x8a94c8 }, { region: 'ember', coast: 1, yaw: 0, col: 0x5a3a44 },
   { region: 'harbor', at: [-6, 20.5], yaw: 0.5, col: 0xf0b428, town: 4, fast: 1.35 }, // the Golden Gull: here once the town has filled its fourth order
   { region: 'harbor', at: [-9.5, 23], yaw: 0.9, col: 0xf0ece0, rig: 1, fast: 1.1 }, { region: 'lake', at: [-1, -9.5], yaw: 2.2, col: 0xf4f0ea, rig: 3 }, { region: 'ember', coast: 1, turn: 2.4, yaw: 0, col: 0x8a2a24, rig: 2, fast: 1.15 }, { region: 'fen', coast: 1, yaw: 0, col: 0x4a5a3a, rig: 4 }, { region: 'tropic', at: [8.4, 15], yaw: 0.6, col: 0xf07a8a },
+  { region: 'town', at: [4.4, 31], yaw: 0.3, col: 0x5ab89a }, { region: 'town', at: [-4.4, 34], yaw: -0.4, col: 0xe8b43c, fast: 1.1 }, { region: 'town', at: [5, 36.5], yaw: 0.8, col: 0x7a5a80 },
 ]
 // boat colours; the first means the boat keeps its own
 export const PAINTS = [{ name: 'Its own colour' }, { name: 'Ember', col: 0x2a2028, set: 'ember' }, { name: 'Deep sea', col: 0x22336a, set: 'open' }, { name: 'Tomato', col: 0xc8402f }, { name: 'Harbour blue', col: 0x3a7a9c }, { name: 'Sunflower', col: 0xe8b43c }, { name: 'Mint', col: 0x5ab89a }, { name: 'Cream', col: 0xf0ece0 }, { name: 'Rose', col: 0xf07a8a }, { name: 'Plum', col: 0x6a4a8c }]
@@ -277,6 +374,7 @@ export const PEOPLE = [
     legend: ['You have met everyone, then. So I can tell you about Old Moonjaw.', 'It comes to this quay at night, when the sun is round the far side. Bring good line.'] },
   { id: 'ines', name: 'Ines', region: 'harbor', at: [5.2, 6.6], yaw: -0.5,
     quest: { need: 'any', count: 3, reward: 45, title: 'Three for Ines', task: 'Catch any 3 fish from the quay' },
+    first: ['New here? Lovely. I am Ines, and I will teach you to fish.', 'Go and stand at the end of the jetty. The note under your map tells you what to do, and I will watch from here.', 'Bring in three of anything and I will pay you for them properly.'],
     ask: ['New here? Walk far enough in any direction and you will be back for supper.', 'Stand on the dock, face the water, hold the cast button and let go. When the float goes under, strike!', 'Then hold to reel it in. When it runs, let go, or the line will snap. When it rests, reel again.', 'Bring in three of anything and I will pay you for them properly.'],
     wait: ['Three fish. Any fish. I am not picky.'],
     done: ['Look at you! A proper angler.', 'Bram is camped up north-east by the red maples, staring at one carp. Marlow will trade you a slingshot, too, if the gulls get cheeky.'] },
@@ -300,4 +398,13 @@ export const PEOPLE = [
     hello: ['Mind the frogs. They are listening. Everything on this table grew within ten steps of it.', 'Bring me what you find and I will buy it. Or put it together yourself, under Menu, Craft.'] },
   { id: 'cole', name: 'Cole', region: 'ember', at: [21, 12], yaw: 1.2, shop: true, look: { gender: 'boy', outfit: 2, skin: 5, hair: 9, hairCol: 0, coat: 2, trim: 5, boots: 6, face: 2, extra: 3, extraCol: 5 },
     hello: ['Everybody says do not build boats beside a volcano. But you never run out of firewood.', 'When the ground hums, stand back from the smoke rings. Afterwards the ember stones are yours to pick up.'] },
+  // Little Haven. opens: what they show you after a word
+  { id: 'nell', name: 'Nell', region: 'town', at: [-8.2, 2.6], yaw: 1.3, opens: 'house', look: { gender: 'girl', outfit: 1, skin: 3, hair: 5, hairCol: 2, coat: 9, trim: 2, hat: 1, hatCol: 3, extra: 2, extraCol: 1 },
+    hello: ['Welcome to Little Haven! One of the cottages at the back is yours. Any of the doors will do, they all lead home.', 'I build whatever goes inside: tanks for your fish, tables, a very big duck. Have a look.'] },
+  { id: 'basil', name: 'Basil', region: 'town', at: [8.4, 3], yaw: -1.2, opens: 'cook', look: { gender: 'boy', outfit: 4, skin: 1, hair: 3, hairCol: 4, coat: 3, trim: 1, face: 1, extra: 1, extraCol: 2 },
+    hello: ['Bring me a fish and something from the garden, and I will make it into supper.', 'A proper meal does more for your fishing than any gadget. Do not tell Marlow I said so.'] },
+  { id: 'juniper', name: 'Juniper', region: 'town', at: [-7, 12.4], yaw: 0.4, opens: 'garden', look: { gender: 'neither', outfit: 0, skin: 2, hair: 7, hairCol: 6, coat: 6, trim: 4, hat: 4, hatCol: 2 },
+    hello: ['The garden belongs to everybody. Plant something, go fishing, and it will be ready when you come back.', 'The crab pots on the jetty are for everybody, too. The crabs were not asked.'] },
+  { id: 'pip', name: 'Pip', region: 'harbor', at: [-1.6, 10.4], yaw: 0.7, opens: 'board', look: { gender: 'boy', outfit: 2, skin: 2, hair: 2, hairCol: 1, coat: 7, trim: 0, hat: 2, hatCol: 1, extra: 0, extraCol: 0 },
+    hello: ['I am Pip! I meet the boats and I mind the notice board. New requests go up on it every day.', 'Marlow has the shop, Ines pays for good fish, and the baker is behind the library. Everybody here will wave if you do.', 'When you want a place of your own, take a boat to Little Haven, over to the north-west. There is a cottage waiting for you. Expeditions leave from the jetty there.'] },
 ]

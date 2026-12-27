@@ -4,7 +4,7 @@ import { R, V, angle, clamp, frame, lerp, offset } from './geo.js'
 import { P, scene, step } from './core.js'
 import { FISH, OPEN, RARITY } from './data.js'
 import { bitesNow } from './weather.js'
-import { mats, parts } from './assets.js'
+import { dye, mats, parts } from './assets.js'
 import { model, murk, own } from './render.js'
 import { stand } from './actors.js'
 import { fishable, height, specialAt, watersAt } from './world.js'
@@ -13,7 +13,7 @@ const geos = {}, skins = {}
 function body(f) { // one metre long, head towards +z, with the tail marked for the swimming bend
   if (geos[f.id]) return geos[f.id]; const p = parts[f.id], b = p.box, L = b.max.x - b.min.x, g = p.geo.clone()
   g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeScale(1 / L, 1 / L, 1 / L)).multiply(new THREE.Matrix4().makeTranslation(-(b.max.x + b.min.x) / 2, -(b.max.y + b.min.y) / 2, -(b.max.z + b.min.z) / 2)))
-  const q = g.attributes.position, n = q.count, fx = new Float32Array(n * 2); for (let i = 0; i < n; i++) fx[i * 2 + 1] = clamp(0.5 - q.getZ(i)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); g.deleteAttribute('color'); return (geos[f.id] = g)
+  const q = g.attributes.position, n = q.count, fx = new Float32Array(n * 2); for (let i = 0; i < n; i++) fx[i * 2 + 1] = clamp(0.5 - q.getZ(i)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); if (p.hue) dye(g, p.hue); g.deleteAttribute('color'); return (geos[f.id] = g)
 }
 const skin = (s) => (skins[s] ??= model(mats[s].uniforms.tMap.value, mats[s].uniforms.tNrm.value, { double: true, soft: 0.2, swim: 7 }))
 const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); for (const [n, k] of [['aTint', 3], ['aFx', 2]]) flat.setAttribute(n, new THREE.BufferAttribute(new Float32Array(4 * k), k))
