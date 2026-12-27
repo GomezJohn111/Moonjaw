@@ -2,6 +2,7 @@
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
 export const ico = {
   coin: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#f6c453"/><path d="M7 12q5-5 9 0l2-2.4v4.8L16 12q-4 5-9 0z" fill="#2a3048"/></svg>`,
+  fish: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12q6.500-8.500 13.500-1.500l5.500-4.500v12L16 13.500q-7 7-13.500-1.500z" fill="currentColor"/></svg>',
   bag: I('<path d="M5 8h14l1 12H4z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/>'), menu: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), chat: I('<path d="M4 5h16v11H11l-5 4v-4H4z"/>'), mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), mute: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>'),
   heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 14.500 4 9a4.200 4.200 0 0 1 8-1.800A4.200 4.200 0 0 1 20 9c0 5.500-8 11-8 11z" fill="currentColor"/></svg>',
   sun: I('<circle cx="12" cy="12" r="4.4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>'), moon: I('<path d="M19.5 14.5A8.2 8.2 0 0 1 9.5 4.5a8.2 8.2 0 1 0 10 10z"/>'),

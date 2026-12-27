@@ -164,23 +164,25 @@ float shadowAt(vec3 p){
 // albedo and result are linear light; soft = how far light wraps round the form (skin, leaves, cloth)
 vec3 shade(vec3 a, vec3 N, float rough, float soft, float spec){
   vec3 up = normalize(vW), V = normalize(cameraPosition-vW);
+  vec3 c; // one way out only: an early return makes Chrome on Windows complain about every shader
   if(uInside>.5){ // a lamp-lit room: warm from above, cool from the windows
     float s0 = shadowAt(vW + N*.04 + up*.02), l0 = clamp((dot(N,uLight)+soft)/(1.+soft),0.,1.)*mix(.25,1.,s0), h0 = dot(N,up)*.5+.5;
     vec3 c0 = a*(vec3(1.12,.86,.58)*l0 + mix(vec3(.26,.19,.15),vec3(.40,.37,.36),h0) + vec3(.14,.20,.27)*max(dot(N,normalize(uLight*.3-up*.2)),0.));
-    vec3 H0 = normalize(V+uLight); return c0 + vec3(1.,.8,.55)*spec*pow(max(dot(N,H0),0.), mix(90.,6.,rough))*(1.-rough)*.35*s0;
-  }
+    vec3 H0 = normalize(V+uLight); c = c0 + vec3(1.,.8,.55)*spec*pow(max(dot(N,H0),0.), mix(90.,6.,rough))*(1.-rough)*.35*s0;
+  } else {
   float e = dot(up,uSun), day = dayAt(e), dusk = duskAt(e)*day, rise = riseAt(up), gl = uWx.x;
   float sh = shadowAt(vW + N*.05 + up*.02)*(1.-.34*day*(1.-gl)*smoothstep(.50,.72,noise(up*7.5+vec3(uTime*.016,0.,uTime*.011)))), nl = dot(N,uLight), l = clamp((nl+soft)/(1.+soft),0.,1.)*mix(1.,sh,.94);
   vec3 sun = mix(vec3(.10,.15,.30), mix(vec3(1.50,1.13,.76), mix(vec3(1.70,.66,.28),vec3(1.50,.92,.66),rise), dusk), day)*(1.-.74*gl)*(1.-.25*uWx.y*uWx.w) + vec3(1.2,1.3,1.7)*uFlash;
   float h = dot(N,up)*.5+.5;
   vec3 amb = mix(mix(vec3(.030,.034,.055), vec3(.052,.080,.165), h), mix(mix(vec3(.24,.20,.16), vec3(.36,.46,.54), h), mix(mix(vec3(.21,.12,.12),vec3(.34,.27,.42),h), mix(vec3(.19,.16,.17),vec3(.38,.38,.50),h), rise), dusk), day);
   amb = mix(amb, vec3(dot(amb,vec3(.33)))*vec3(.96,1.02,1.10)*(1.12-.42*uWx.y*uWx.w), gl*.85);
-  vec3 c = a*(sun*l + amb);
+  c = a*(sun*l + amb);
   vec3 H = normalize(V+uLight); float nh = max(dot(N,H),0.), nv = max(dot(N,V),.02), r2 = max(rough*rough,.02), q = nh*nh*(r2*r2-1.)+1., F = .04+.96*pow(1.-max(dot(V,H),0.),5.);
   c += sun*l*spec*F*min(r2*r2/(3.14*q*q)*.25/mix(nv,1.,.4), 6.);
   c += skyCol(reflect(-V,N))*spec*(1.-rough)*(1.-rough)*(.04+.5*pow(1.-nv,5.));
   if(day<1.) for(int i=0;i<4;i++) if(uLamps[i].w>0.){ vec3 d = uLamps[i].xyz-vW; float k = length(d); c += a*vec3(2.5,1.36,.58)*(1.-day)*pow(max(1.-k/uLamps[i].w,0.),1.8)*(.35+.65*max(dot(N,d/k),0.)); }
   c += a*vec3(.62,.40,.22)*(1.-day)*pow(max(1.-distance(vW,uPlayer.xyz)/5.5,0.),1.5); // your own small lantern
+  }
   return c;
 }
 vec3 air(vec3 c){
@@ -370,6 +372,14 @@ export const soaked = (m, wet) => own(m, { uWet: wet }, { WET: 1 })
 const PLAIN = `${HEAD}
 void main(){ vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); vec3 c = shade(a,N,.35,.25,1.); if(vGlow>.5) c = max(c,a*1.5); oColor = vec4(air(c),1.); }`
 export const plain = mat(PLAIN)
+// wet scales on a long body: vUv counts scales round and along it. Where they would be too small to draw they fade out
+export const scaly = mat(`${HEAD}${BUMP}
+void main(){
+  vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); float ro = .5;
+  if(vGlow<.25){ vec2 q = vUv; q.x += .5*mod(floor(q.y),2.); vec2 f = vec2(fract(q.x)-.5, fract(q.y)-.35); float w = max(fwidth(vUv.x),fwidth(vUv.y)), k = 1.-smoothstep(.16,.5,w), e = smoothstep(.34,.56,length(f*vec2(1.,.85)));
+    N = bump(N, .5+f*vec2(.30,.24)*k, 1.); a *= 1.+k*(.06-.26*e+.12*(noise(vec3(floor(q),3.))-.5)); a *= .92+.3*noise(vec3(vUv*.16,1.)); ro = mix(.42,.3,k); }
+  oColor = vec4(air(shade(a,N,ro,.2,.8)),1.);
+}`, {}, { side: THREE.DoubleSide })
 export const weed = mat(PLAIN, {}, { side: THREE.DoubleSide })
 export const GRASS_REACH = 21
 export const grass = mat(`${HEAD}

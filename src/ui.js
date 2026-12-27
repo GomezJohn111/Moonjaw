@@ -39,7 +39,12 @@ root.innerHTML = `
 $('veil').onclick = () => ui.close()
 root.querySelectorAll('[data-about]').forEach((b) => (b.onclick = () => { sfx.ui(); ui.about(b.dataset.about) }))
 export const touch = matchMedia('(pointer: coarse)').matches
-if (touch) { root.classList.add('touch'); $('jump').hidden = false; $('act').hidden = false }
+if (touch) { // on a phone the three buttons sit around the map, and everything to read shares one column in the other corner
+  const box = (id, ...l) => { const e = document.createElement('div'); e.id = id; $(l[0]).before(e); e.append(...l.map((i) => $(i))) }
+  root.classList.add('touch'); $('jump').hidden = false; $('act').hidden = false; box('ring', 'map', 'bmenu', 'bchat', 'bvoice'); box('corner', 'top', 'bars', 'side', 'chat'); $('hold').after($('pow'))
+  const fit = () => { if (!document.activeElement?.matches('input, textarea')) root.style.setProperty('--k', Math.max(0.9, Math.min(1.35, innerHeight / 390, innerWidth / 800)).toFixed(3)) }; addEventListener('resize', fit); fit() // one size for everything, taken from the screen (not while the phone keyboard is up)
+  for (const id of ['fest', 'event']) $(id).addEventListener('click', (e) => e.currentTarget.classList.toggle('more')) // the countdowns are one line; a tap shows the rest
+}
 const show = (id, v) => { const e = $(id); if (e.hidden === v) e.hidden = !v }
 const text = (e, t) => { if (e._t !== t) { e._t = t; e.innerHTML = t } }
 const head = (t, back) => `<header><h2>${t}</h2><div>${back ? '<button class="btn plain" data-back>Back</button>' : ''}<button class="btn plain" data-close>Close</button></div></header>`
@@ -89,10 +94,10 @@ export const ui = {
   fps(t) { show('fps', t != null); if (t) $('fps').textContent = t },
   fest(f) { // the contest: who leads, and how long is left
     show('fest', !!f); if (!f) return; const t = `${Math.floor(f.left / 60)}:${String(f.left % 60).padStart(2, '0')}`
-    text($('fest'), `<div class="row"><b>${f.s === 'on' ? 'Contest' : f.s === 'soon' ? 'Contest soon' : 'Contest over'}</b>${f.s === 'end' ? '' : `<span>${t}</span>`}</div><small>${f.at}</small>${f.top.length ? `<ol>${f.top.map((q) => `<li class="${q.n === 'You' ? 'me' : ''}"><b>${esc(q.n)}</b><span>${q.cm} cm</span></li>`).join('')}</ol>` : ''}${f.me ? `<small>${f.me}</small>` : ''}`)
+    text($('fest'), `<div class="row">${touch ? ico.cup : ''}<b>${f.s === 'on' ? 'Contest' : f.s === 'soon' ? 'Contest soon' : 'Contest over'}</b>${f.s === 'end' ? '' : `<span>${t}</span>`}</div><small>${f.at}</small>${f.top.length ? `<ol>${f.top.map((q) => `<li class="${q.n === 'You' ? 'me' : ''}"><b>${esc(q.n)}</b><span>${q.cm} cm</span></li>`).join('')}</ol>` : ''}${f.me ? `<small>${f.me}</small>` : ''}`)
   },
   event(f) { // what is happening to everybody
-    show('event', !!f); if (!f) return; text($('event'), `<div class="row"><b>${f.name}</b><span>${Math.floor(f.left / 60)}:${String(f.left % 60).padStart(2, '0')}</span></div><small>${f.soon ? 'About to start' : 'Happening now'}${f.at ? `, ${f.at}` : ''}</small>`)
+    show('event', !!f); if (!f) return; text($('event'), `<div class="row">${touch ? ico[{ frenzy: 'fish', moon: 'moon', stars: 'skills', bolts: 'bolt' }[f.k] || 'report'] : ''}<b>${f.name}</b><span>${Math.floor(f.left / 60)}:${String(f.left % 60).padStart(2, '0')}</span></div><small>${f.soon ? 'About to start' : 'Happening now'}${f.at ? `, ${f.at}` : ''}</small>`)
   },
   banner(title, words = '', kind = 'good', ms = 4200) { const e = $('banner'); e.className = kind; e.innerHTML = `<b>${esc(title)}</b>${words ? `<span>${esc(words)}</span>` : ''}`; e.hidden = false; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; clearTimeout(ui.bannerT); ui.bannerT = setTimeout(() => (e.hidden = true), ms) },
   bait(id, n, open) { const e = $('bait'), k = `${id}${n}`; show('bait', open); if (!open || e._k === k) return; e._k = k; e.innerHTML = `${id ? `${pic(id)}<small>${n}</small>` : '<span>No bait</span>'}`; e.title = 'Bait (X)'; e.setAttribute('aria-label', id ? `Bait: ${ITEMS[id].name}, ${n} left` : 'Choose a bait') },
