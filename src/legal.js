@@ -36,7 +36,6 @@ export const PAGES = {
 <li>Anonymous counts for each hour of the last 30 days</li>
 <li>Crash information: the error, where in the game's code it happened and how often. No names</li>
 </ul>
-<p>The company that hosts the game may keep ordinary connection records, such as internet (IP) addresses.</p>
 ${VOICE ? `<h3>Voice chat</h3>
 <p>Off unless you turn it on. Your voice goes through a relay run by Cloudflare to the players near you, so they cannot learn your internet address. The game does not record or listen to it. That also means nobody checks what is said: mute and report anybody who makes you uncomfortable.</p>
 ` : ''}<h3>Staying safe</h3>
@@ -57,7 +56,6 @@ ${VOICE ? `<h3>Voice chat</h3>
 <li>Fights with slingshots and bows are part of the game. Following someone around to spoil their fun is not.</li>
 <li>Don't try to get round the word filter.</li>
 <li>Mute anyone you don't want to hear, and report anyone who breaks these rules (Menu, then Players or Report). Don't send false reports.</li>
-<li>If somebody makes you feel unsafe, tell a grown-up you trust. If anybody is in danger, call your local emergency number: we cannot watch the game all the time.</li>
 </ul>
 <h3>Terms of service</h3>
 <ul>
@@ -77,5 +75,5 @@ ${VOICE ? `<h3>Voice chat</h3>
 <h3>Something broken, or an idea?</h3>
 <p>In the game, open the menu and choose <b>Report</b>. There you can report a player, too.</p>
 <h3>Contact</h3>
-<p>${SITE.contact ? `Write to ${link(SITE.contact)}. Use this for privacy requests, to ask about a ban, and for anything about a child's safety.` : 'No contact address has been added yet.'}</p>`],
+<p>${SITE.contact ? `Write to ${link(SITE.contact)}. Contact for more info.` : 'No contact address has been added yet.'}</p>`],
 }
