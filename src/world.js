@@ -330,19 +330,20 @@ export function buildWorld(scene) {
   // --- grass and flowers: patches are planted as you come near and forgotten when you leave ---
   const tuft = (() => {
     const P = [], N = [], I = []
-    for (let b = 0; b < 8; b++) { const a = b * 2.4, x = Math.cos(a) * 0.1 * Math.sqrt(b), z = Math.sin(a) * 0.1 * Math.sqrt(b), h = 0.62 + (b * 0.37 % 0.38), w = 0.021, ca = Math.cos(a * 1.7), sa = Math.sin(a * 1.7), at = P.length / 3; for (let j = 0; j < 3; j++) { const u = j / 2, l = u * u * 0.3 * h, s = w * (1 - u * u * 0.55); for (const e of j < 2 ? [-1, 1] : [0]) { P.push(x + ca * l - sa * s * e, u * h, z + sa * l + ca * s * e); N.push(ca * 0.5, 0.8, sa * 0.5) } } I.push(at, at + 1, at + 2, at + 1, at + 3, at + 2, at + 2, at + 3, at + 4) }
+    for (let b = 0; b < 6; b++) { const a = b * 1.257 + 0.4, h = b ? 0.6 + (b * 0.37 % 0.32) : 1, r0 = b ? 0.075 : 0, x = Math.cos(a) * r0, z = Math.sin(a) * r0, ca = Math.cos(a), sa = Math.sin(a), at = P.length / 3; // six broad leaves with round shoulders, opening out from one point
+      for (const [u, w] of [[0, 0.034], [0.5, 0.056], [0.88, 0.04], [1, 0]]) { const l = u * u * (b ? 0.27 : 0.08) * h; for (const e of w ? [-1, 1] : [0]) { P.push(x + ca * l - sa * w * e, u * h, z + sa * l + ca * w * e); N.push(ca * 0.4, 0.9, sa * 0.4) } } I.push(at, at + 1, at + 2, at + 1, at + 3, at + 2, at + 2, at + 3, at + 4, at + 3, at + 5, at + 4, at + 4, at + 5, at + 6) }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aTint', new THREE.Float32BufferAttribute(new Float32Array(P.length).fill(1), 3)); g.setIndex(I); return g
   })()
-  const bloom = new Builder().add('cyl', 0x5c8a3c, T(0, 0.15, 0, 0, 0, 0, 0.011, 0.32, 0.011)).add('ball', 0xe8a030, T(0, 0.325, 0, 0, 0, 0, 0.024, 0.02, 0.024))
-  for (let i = 0; i < 6; i++) bloom.add('sph', 0xffffff, T(Math.cos(i * 1.047) * 0.047, 0.32, Math.sin(i * 1.047) * 0.047, 0, -i * 1.047, 0.35, 0.036, 0.008, 0.022))
-  const bg = bloom.build(), nearKeep = keep.map(([k, m]) => [k, Math.cos(m * 0.42 / R)]), gc = new THREE.Color(), g2 = new THREE.Color(), NG = 21, beds = new Map(); let lush = 1
+  const bloom = new Builder().add('stalk', 0x5c8a3c, T(0, 0.15, 0, 0, 0, 0, 0.011, 0.32, 0.011)).add('bead', 0xe8a030, T(0, 0.325, 0, 0, 0, 0, 0.024, 0.02, 0.024))
+  for (let i = 0; i < 6; i++) bloom.add('bead', 0xffffff, T(Math.cos(i * 1.047) * 0.047, 0.32, Math.sin(i * 1.047) * 0.047, 0, -i * 1.047, 0.35, 0.036, 0.008, 0.022))
+  const bg = bloom.build(), nearKeep = keep.map(([k, m]) => [k, Math.cos(m * 0.42 / R)]), gc = new THREE.Color(), g2 = new THREE.Color(), NG = 21, beds = new Map(); let lush = 1, turn = 0
   function plant(f, a, b) {
     const rg = rng(f * 9176 + a * 331 + b), gl = [], fl = [], c = onFace(f, (a + 0.5) / NG, (b + 0.5) / NG, V()).clone(), near = nearKeep.filter(([k]) => k.dot(c) > 0.985), posts = colliders.filter((q) => q.d.dot(c) > 0.99).map((q) => [q.d, Math.cos(q.r * 0.95 / R)]), d = V()
-    for (let i = 0; i < 430; i++) {
+    for (let i = 0; i < 360; i++) {
       onFace(f, (a + rg()) / NG, (b + rg()) / NG, d); const g = regionAt(d); if (g.id === 'frost' || (g.id === 'ember' && rg() < 0.9)) continue
       const h = height(d), beach = g.id === 'tropic' ? 1.12 : g.id === 'fen' ? 0.2 : 0.62; if (h < beach || h > 9) continue
       const n = N3(d, 1.9, 9) + 0.5; if (n < 0.3 || rg() > (h - beach) * 2.2 + 0.25 || near.some(([k, q]) => d.dot(k) > q && rg() < 0.75) || posts.some(([k, q]) => d.dot(k) > q) || platformAt(d) || slope(d) > 0.7) continue
-      gc.set(g.grass).lerp(g2.set(g.grass2), rg()).multiplyScalar(0.72 + rg() * 0.3); const k = 0.30 + n * 0.28 + rg() * 0.12 + (g.id === 'fen' ? 0.15 : 0)
+      gc.set(g.grass).lerp(g2.set(g.grass2), rg()).multiplyScalar(0.86 + rg() * 0.16); const k = 0.26 + n * 0.24 + rg() * 0.1 + (g.id === 'fen' ? 0.15 : 0)
       gl.push([place(d, h - 0.02, rg() * 6).multiply(T(0, 0, 0, 0, 0, 0, 1.1, k, 1.1)), gc.getHex()])
       if (i % 31 === 0 && g.id !== 'ember') { const col = [0xf0705c, 0xfff6e8, 0xf0b838, 0xb48cd0][Math.floor(rg() * 4)]; for (let j = 0; j < 4; j++) { const q = offset(d, (rg() - 0.5) * 0.9, (rg() - 0.5) * 0.9), hq = height(q); if (hq > 0.6) fl.push([place(q, hq - 0.03, rg() * 6, 0.75 + rg() * 0.5), col]) } }
     }
@@ -352,6 +353,7 @@ export function buildWorld(scene) {
   }
   const want = V(), RG = GRASS_REACH + 7
   function garden(from, budget) { // plant up to `budget` patches this frame, nearest first
+    if (budget === 1 && ++turn % 4) return // four times a second would do; every fourth picture is plenty
     const list = []
     for (let f = 0; f < 6; f++) { const [n, u, w] = AXES[f], z = from.dot(n); if (z < 0.4) continue; const x = Math.atan(from.dot(u) / z) / (Math.PI / 2) + 0.5, y = Math.atan(from.dot(w) / z) / (Math.PI / 2) + 0.5, a = Math.floor(x * NG), b = Math.floor(y * NG); for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const p = a + i, q = b + j; if (p < 0 || q < 0 || p >= NG || q >= NG) continue; const dist = far(from, onFace(f, (p + 0.5) / NG, (q + 0.5) / NG, want)); if (dist < RG) list.push([dist, f, p, q]) } }
     list.sort((p, q) => p[0] - q[0]); for (const [, f, p, q] of list) { const k = f * 10000 + p * 100 + q; if (!beds.has(k)) { if (budget-- <= 0) break; beds.set(k, plant(f, p, q)) } }

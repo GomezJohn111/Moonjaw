@@ -20,7 +20,7 @@ def prop(name, tris=1500):
     for o in parts: o.data.calc_loop_triangles(); A.append((o, len(o.data.loop_triangles), sum(p.area for p in o.data.polygons) ** .6))
     tot = sum(a for _, _, a in A) or 1; big = sum(n for _, n, _ in A); goal = {}
     left, T_ = tris, tot
-    for o, n, a in sorted(A, key=lambda q: q[1] / q[2]): w = max(12, left * a / T_); goal[o.name] = min(n, w) if n > 44 else n; left -= goal[o.name]; T_ = max(1e-6, T_ - a); left = max(left, 0)
+    for o, n, a in sorted(A, key=lambda q: q[1] / q[2]): w = max(12, left * a / T_); goal[o.name] = min(n, max(w, o.get('keep', 0))) if n > 44 else n; left -= goal[o.name]; T_ = max(1e-6, T_ - a); left = max(left, 0)
     for o, n, a in A:
         if goal[o.name] < n: m = o.modifiers.new('d', 'DECIMATE'); m.ratio = goal[o.name] / n
         q = o.data.color_attributes.new('cls', 'BYTE_COLOR', 'CORNER'); c = o.get('cls', 0) / 8

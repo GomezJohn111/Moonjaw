@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Small Fry admin</title>
+<title>Moonjaw admin</title>
 <style>
   :root { --ink: #2a3048; --paper: #fdf6e6; --paper2: #f1e5cb; --red: #b23b2a; --gold: #f6c453; --soft: #55536a }
   * { box-sizing: border-box; margin: 0 }
@@ -21,7 +21,7 @@
   .grow { flex: 1 1 180px }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px }
   .stats div { background: var(--paper); border-radius: 14px; padding: 12px 14px } .stats b { display: block; font-size: 26px; font-variant-numeric: tabular-nums }
-  .tag { font-size: 13px; font-weight: 800; border-radius: 8px; padding: 2px 8px; background: var(--paper2) } .tag.bug { background: #f6d3cc }
+  .tag { font-size: 13px; font-weight: 800; border-radius: 8px; padding: 2px 8px; background: var(--paper2) } .tag.bug, .tag.player { background: #f6d3cc } .said { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--paper2); list-style: none } .said li { overflow-wrap: anywhere }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 }
   .meta { font-size: 14px; color: var(--soft) }
   .done { opacity: .6 }
@@ -39,14 +39,14 @@
 </head>
 <body>
 <main>
-  <h1>Small Fry: owner's page</h1>
+  <h1>Moonjaw: owner's page</h1>
   <form id="login" class="box">
     <div class="row"><input id="key" class="grow" type="password" autocomplete="current-password" aria-label="Admin password" placeholder="Admin password"><button class="go">Open</button></div>
     <p class="meta" style="margin-top:8px">On your own computer the password is in the file server/admin-key.txt.</p>
     <p class="error" role="alert"></p>
   </form>
   <section id="panel" hidden>
-    <nav role="tablist" aria-label="Pages"><button role="tab" data-tab="over">Overview</button><button role="tab" data-tab="reports">Bugs and ideas</button><button role="tab" data-tab="people">Players</button><button role="tab" data-tab="faults">Errors</button><button id="again" style="margin-left:auto">Refresh</button><button id="out">Lock</button></nav>
+    <nav role="tablist" aria-label="Pages"><button role="tab" data-tab="over">Overview</button><button role="tab" data-tab="safety">Safety</button><button role="tab" data-tab="reports">Bugs and ideas</button><button role="tab" data-tab="people">Players</button><button role="tab" data-tab="faults">Errors</button><button id="again" style="margin-left:auto">Refresh</button><button id="out">Lock</button></nav>
     <p class="error" role="alert" id="trouble"></p>
     <div data-page="over">
       <div class="row range" role="group" aria-label="Time shown" style="margin-bottom:12px"><button data-r="24">Last 24 hours</button><button data-r="168">Last 7 days</button><button data-r="720">Last 30 days</button><span class="meta" id="fresh"></span></div>
@@ -64,6 +64,13 @@
       </div>
       <p class="meta" style="margin:-4px 0 12px">The file opens in Excel or Google Sheets. It holds the messages the choices above leave on this page.</p>
       <div id="list"></div>
+    </div>
+    <div data-page="safety" hidden>
+      <div class="box"><h2>Player reports</h2><p class="meta">Read what happened, then decide. Nobody is removed by reports alone. A kick lasts ten minutes. A ban also blocks their internet address for up to seven days, which can catch other people in the same house. Banned players can still play alone. Reports are deleted after 90 days.</p>
+        <div class="row" style="margin-top:10px"><select id="sshow" aria-label="Show"><option value="open">Not dealt with yet</option><option value="done">Dealt with</option><option value="all">Everything</option></select><span class="meta" id="voice"></span></div></div>
+      <div id="tells"></div>
+      <div class="box"><h2>Kept out right now</h2><div class="scroll" id="bans"></div></div>
+      <div class="box"><h2>What has been done</h2><p class="meta">Every kick, ban and lifted ban. Kept for 180 days.</p><div class="scroll" id="log"></div></div>
     </div>
     <div data-page="people" hidden><div class="box"><h2>In the game now</h2><div class="scroll" id="live"></div></div><div class="box"><h2>Best players</h2><p class="meta">Removing a score takes it off the leaderboard. The player keeps their own fish and coins, which are saved in their browser.</p><div class="scroll" id="best"></div></div></div>
     <div data-page="faults" hidden><div class="box"><h2>Errors in players' browsers</h2><p class="meta">Sent by the game itself when something breaks. The same error is counted once with a number.</p><div class="scroll" id="errs"></div></div></div>
@@ -123,7 +130,7 @@
   function overview() {
     const B = buckets(), sum = (c) => B.list.reduce((a, b) => a + (b.v[c] || 0), 0), open = data.reports.filter((r) => !r.done), word = { 24: 'in 24 hours', 168: 'in 7 days', 720: 'in 30 days' }[range]
     document.querySelectorAll('[data-r]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.r === range)); $('fresh').textContent = `Updated ${hm(new Date(data.now))}. Counting since ${dm(new Date(data.since))}`
-    $('stats').replaceChildren(...[['Playing now', data.online, `room for ${data.max}`], ['Most at once', nice(Math.max(0, ...B.list.map((b) => b.v.peak || 0))), word], ['Hours played', nice(sum('mins') / 60), word], ['Players with a score', nice(data.players), 'ever'], ['Messages to read', open.length, ['bug', 'idea'].map((k) => { const n = open.filter((r) => r.kind === k).length; return `${n} ${k}${n === 1 ? '' : 's'}` }).join(', ')], ['Errors', nice(sum('errors')), word], ['Running for', span(data.now - data.up), 'since the last restart']].map(([n, v, s]) => { const d = el('div', '', n); d.prepend(el('b', '', v)); d.append(el('small', '', s)); return d }))
+    $('stats').replaceChildren(...[['Playing now', data.online, `room for ${data.max}`], ['Most at once', nice(Math.max(0, ...B.list.map((b) => b.v.peak || 0))), word], ['Hours played', nice(sum('mins') / 60), word], ['Players with a score', nice(data.players), 'ever'], ['Messages to read', open.length, ['player', 'bug', 'idea'].map((k) => { const n = open.filter((r) => r.kind === k).length; return `${n} ${k === 'player' ? 'about a player' : k}${n === 1 || k === 'player' ? '' : 's'}` }).join(', ')], ['Errors', nice(sum('errors')), word], ['Running for', span(data.now - data.up), 'since the last restart']].map(([n, v, s]) => { const d = el('div', '', n); d.prepend(el('b', '', v)); d.append(el('small', '', s)); return d }))
     $('charts').replaceChildren(...CHARTS.map((c) => chart(c, B)))
     table('table', [['When'], ...CHARTS.map((c) => [c[1], 'n'])], [...B.list].reverse().map((b) => [when(b, B.step), ...CHARTS.map((c) => nice((b.v[c[0]] || 0) / c[4]))]), '')
     // what today has used of Cloudflare's free plan. Its day starts at midnight UTC
@@ -131,19 +138,33 @@
     L.replaceChildren(el('h2', '', "How much of Cloudflare's free plan is used"), el('p', 'meta', `Worked out here from the game's own counts, so Cloudflare's numbers can differ a little. The first two start again every day at ${reset} your time. If one fills up, the game stops until then, unless you are on a paid plan.`))
     for (const [n, v, m, say] of [['Requests today', req, 1e5, `${nice(req)} of 100K. 20 game messages count as one`], ['Running time today', gb, 13000, `${nice(today('awake') / 3600)} hours awake of about ${Math.floor(13000 / 0.128 / 3600)}`], ['Storage', disk, 1e9, `${bytes(disk)} of 1 GB. Scores ${bytes(data.size.board)}, messages ${bytes(data.size.reports)}, these charts ${bytes(data.size.stats)}`]]) { const d = el('div', 'use' + (v / m > 0.8 ? ' high' : '')), h = el('div', 'row'), p = el('progress'); p.max = m; p.value = v; p.setAttribute('aria-label', n); h.append(el('b', '', `${n}: ${(v / m * 100).toFixed(v / m < 0.1 ? 1 : 0)}%${v / m > 0.8 ? ', nearly full' : ''}`), el('span', 'meta', say)); d.append(h, p); L.append(d) }
   }
+  // kick or ban somebody. id: a player who is here now, or a report about one
+  const acts = (id) => { const d = el('div', 'row'); d.append(sure('k' + id, 'Kick for 10 minutes', () => load({ do: 'kick', id }))); for (const [n, days] of [['Ban 1 day', 1], ['Ban 7 days', 7], ['Ban for good', 0]]) d.append(sure('b' + days + id, n, () => load({ do: 'ban', id, days }))); return d }
+  function safety() {
+    const show = $('sshow').value, list = data.reports.filter((r) => r.kind === 'player' && (show === 'all' || (show === 'done') === !!r.done))
+    $('voice').textContent = data.voice ? 'Voice chat is set up and only works through the relay.' : 'Voice chat is off.'
+    $('tells').replaceChildren(...list.map((r) => {
+      const box = el('article', 'box' + (r.done ? ' done' : '')), head = el('div', 'row'), low = el('div', 'row'); low.style.marginTop = '8px'
+      head.append(el('span', 'tag player', r.why), el('b', '', r.who), el('span', 'meta', `${r.live ? 'in the game now' : 'not here now'}${r.times > 1 ? `, reported ${r.times} times` : ''}${r.ban ? r.ban === 'ban' ? ', banned' : ', kicked' : ''}`)); box.append(head, el('p', 'meta', `From ${r.from}, ${new Date(r.at).toLocaleString()}${r.about ? `, at ${r.about}` : ''}`)); if (r.text) box.append(el('p', 'text', r.text))
+      if (r.said?.length) { const l = el('ul', 'said'); for (const s of r.said) l.append(el('li', '', `${hm(new Date(s.at))}  ${s.x}`)); box.append(el('p', 'meta', `What ${r.who} last wrote, without the word filter:`), l) } else box.append(el('p', 'meta', 'They wrote nothing in chat in the ten minutes before.'))
+      const tick = el('button', 'go', r.done ? 'Not dealt with after all' : 'Dealt with'); tick.onclick = () => load({ id: r.id, do: r.done ? 'open' : 'done' }); low.append(tick, sure('d' + r.id, 'Delete report', () => load({ id: r.id, do: 'delete' }))); box.append(acts(r.id), low); return box
+    })); if (!list.length) $('tells').append(el('p', 'box', 'Nothing here.'))
+    table('bans', [['Name'], ['Why', 'w'], ['Since'], ['Until'], ['']], data.bans.map((b) => [b.n, b.why || '', new Date(b.at).toLocaleString(), b.kick ? `${hm(new Date(b.until))} (kick)` : b.until ? new Date(b.until).toLocaleString() : 'For good', sure('u' + b.id, 'Let back in', () => load({ do: 'unban', id: b.id }))]), 'Nobody is kept out.')
+    table('log', [['When'], ['What'], ['Who'], ['Why', 'w']], data.log.map((l) => [new Date(l.at).toLocaleString(), l.what === 'ban' ? (l.days > 0 ? `Banned for ${l.days} day${l.days === 1 ? '' : 's'}` : 'Banned for good') : l.what === 'kick' ? 'Kicked for ten minutes' : 'Let back in', l.n, l.why || '']), 'Nothing yet.')
+  }
   function people() {
-    table('live', [['Name'], ['Where'], ['Minutes', 'n'], ['']], data.live.map((q) => [q.n + (q.dev ? ' (Dev Mode)' : ''), q.at || 'Joining', String(q.mins), sure('k' + q.id, 'Send off', () => load({ do: 'kick', id: q.id }))]), 'Nobody is playing right now.')
+    table('live', [['Name'], ['Where'], ['Minutes', 'n'], ['']], data.live.map((q) => [q.n + (q.dev ? ' (Dev Mode)' : ''), q.at || 'Joining', String(q.mins), q.dev ? '' : acts(q.id)]), 'Nobody is playing right now.')
     table('best', [['Name'], ['Coins earned', 'n'], ['Fish', 'n'], ['Kinds', 'n'], ['Knockouts', 'n'], ['']], data.best.map((q) => [q.n, ...[q.score, q.fish, q.kinds, q.kos].map((v) => (v || 0).toLocaleString()), sure('e' + q.k, 'Remove score', () => load({ do: 'erase', id: q.k }))]), 'No scores yet.')
     table('errs', [['What broke', 'w'], ['Where', 'w'], ['Times', 'n'], ['Last seen']], data.errs.map((q) => [q.x, q.where || '', String(q.n), new Date(q.at).toLocaleString()]), 'Nothing has broken. Lovely.')
   }
-  const picked = () => { const q = $('find').value.trim().toLowerCase(), show = $('show').value, kind = $('kind').value; return data.reports.filter((r) => (show === 'all' || (show === 'done') === !!r.done) && (!kind || r.kind === kind) && (!q || `${r.text} ${r.from}`.toLowerCase().includes(q))) }
+  const picked = () => { const q = $('find').value.trim().toLowerCase(), show = $('show').value, kind = $('kind').value; return data.reports.filter((r) => r.kind !== 'player' && (show === 'all' || (show === 'done') === !!r.done) && (!kind || r.kind === kind) && (!q || `${r.text} ${r.from}`.toLowerCase().includes(q))) }
   $('csv').onclick = () => { // a spreadsheet must never run what a player typed, so anything that looks like a formula gets a quote in front
     const cell = (v) => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"` }, rows = [['Date', 'Kind', 'Player', 'Message', 'About their device', 'Done'], ...picked().map((r) => [new Date(r.at).toLocaleString('sv'), r.kind === 'bug' ? 'Bug' : 'Idea', r.from, r.text, r.about, r.done ? 'Yes' : 'No'])]
-    const a = el('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `small-fry-messages-${new Date().toLocaleDateString('sv')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    const a = el('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `moonjaw-messages-${new Date().toLocaleDateString('sv')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
   function draw() {
     document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === page)); document.querySelectorAll('[data-page]').forEach((d) => (d.hidden = d.dataset.page !== page)); $('tip').hidden = true
-    overview(); people(); const all = data.reports
+    overview(); people(); safety(); const all = data.reports.filter((r) => r.kind !== 'player')
     const list = picked()
     $('list').replaceChildren(...list.map((r) => {
       const box = el('article', 'box' + (r.done ? ' done' : '')), head = el('div', 'row'), acts = el('div', 'row')
@@ -158,7 +179,7 @@
     if (!list.length) $('list').append(el('p', 'box', all.length ? 'Nothing matches.' : 'No messages yet. They arrive when a player uses Report a bug or an idea on this server.'))
   }
   $('login').onsubmit = (e) => { e.preventDefault(); key = $('key').value.trim(); $('key').value = ''; if (key) load() }
-  $('show').onchange = $('kind').onchange = $('find').oninput = () => { asked = null; if (data) draw() }
+  $('show').onchange = $('sshow').onchange = $('kind').onchange = $('find').oninput = () => { asked = null; if (data) draw() }
   document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { page = b.dataset.tab; asked = null; draw() })); document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { range = +b.dataset.r; sessionStorage.setItem(store + '-range', range); draw() }))
   $('again').onclick = () => load()
   $('out').onclick = () => lock()

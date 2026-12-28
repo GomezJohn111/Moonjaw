@@ -11,23 +11,23 @@ export function start() {
   sea = ac.createGain(); sea.gain.value = 0.05
   const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 0.025; lfo.connect(lg).connect(sea.gain); lfo.start()
   n.connect(f).connect(sea).connect(world); n.start()
-  const loop = (type, freq, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f).connect(g).connect(world); s.start(0, Math.random()); g.tone = f.frequency; return g }
-  rain = loop('lowpass', 1100, 0.2); hush = loop('bandpass', 480, 0.35); gale = loop('bandpass', 330, 0.9)
+  const loop = (type, freq, q, top) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f); if (top) { const f2 = ac.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = top; f2.Q.value = 0.1; f.connect(f2).connect(g) } else f.connect(g); g.connect(world); s.start(0, Math.random()); g.tone = f.frequency; return g }
+  rain = loop('lowpass', 620, 0.1, 900); hush = loop('bandpass', 340, 0.3, 700); gale = loop('bandpass', 330, 0.9)
   { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 190; doom = ac.createGain(); doom.gain.value = 0; for (const [hz, type, v] of [[36.7, 'sawtooth', 0.5], [38.4, 'sawtooth', 0.5], [55.2, 'sine', 0.9], [77.9, 'triangle', 0.35]]) { const o = ac.createOscillator(), k = ac.createGain(); o.type = type; o.frequency.value = hz; k.gain.value = v; o.connect(k).connect(f); o.start() } f.connect(doom).connect(world) }
-  roof = loop('lowpass', 620, 0.8)
+  roof = loop('lowpass', 380, 0.2, 800)
   setInterval(tune, 380); setInterval(patter, 55)
 }
 export function setMuted(m) { muted = m; if (out) out.gain.setTargetAtTime(m ? 0 : 0.6 * vol.all, ac.currentTime, 0.05) }
 export function loud(v) { vol = { ...vol, ...v }; if (!ac) return; const t = ac.currentTime; setMuted(muted); fxOut.gain.setTargetAtTime(vol.fx, t, 0.05); music.gain.setTargetAtTime(vol.music, t, 0.05); world.gain.setTargetAtTime(vol.world, t, 0.05) }
 let wx = '', soft = 1
 // What the rain falls on decides how it sounds. cut: how much of the brightness is left; v: how loud; drip: how high single drops ring
-const RAIN = { harbor: { cut: 1150, v: 1, drip: 1 }, lake: { cut: 820, v: 0.8, drip: 0.75 }, frost: { cut: 520, v: 0.5, drip: 0.6 }, tropic: { cut: 1000, v: 0.9, drip: 0.85 }, fen: { cut: 700, v: 0.8, drip: 0.65 }, ember: { cut: 900, v: 0.7, drip: 0.7 }, town: { cut: 1100, v: 0.9, drip: 0.95 }, open: { cut: 760, v: 0.9, drip: 0.6 } }
+const RAIN = { harbor: { cut: 640, v: 1, drip: 0.85 }, lake: { cut: 500, v: 0.8, drip: 0.7 }, frost: { cut: 380, v: 0.5, drip: 0.55 }, tropic: { cut: 580, v: 0.9, drip: 0.75 }, fen: { cut: 440, v: 0.8, drip: 0.6 }, ember: { cut: 540, v: 0.7, drip: 0.65 }, town: { cut: 620, v: 0.9, drip: 0.8 }, open: { cut: 480, v: 0.9, drip: 0.55 } }
 export function weather(r, w, under, room, at) {
   if (!ac) return; const q = RAIN[at] || RAIN.open; drops = under ? 0 : r * q.v; soft = q.drip; indoors = !!room; const k = `${r.toFixed(2)}${w.toFixed(2)}${under}${room}${at}`; if (k === wx) return; wx = k; const t = ac.currentTime
-  rain.tone.setTargetAtTime(q.cut, t, 1.5); rain.gain.setTargetAtTime(r * q.v * (room ? 0.015 : 0.1), t, 0.8); hush.gain.setTargetAtTime(r * q.v * (room ? 0.01 : 0.12), t, 0.8); roof.gain.setTargetAtTime(r * (room ? 0.4 : 0.05), t, 0.5); gale.gain.setTargetAtTime(Math.max(0, w - 0.25) * 0.16, t, 0.6); wet.frequency.setTargetAtTime(under ? 520 : 20000, t, 0.06)
+  rain.tone.setTargetAtTime(q.cut, t, 1.5); rain.gain.setTargetAtTime(r * q.v * (room ? 0.012 : 0.075), t, 1.6); hush.gain.setTargetAtTime(r * q.v * (room ? 0.008 : 0.06), t, 1.6); roof.gain.setTargetAtTime(r * (room ? 0.26 : 0.03), t, 0.8); gale.gain.setTargetAtTime(Math.max(0, w - 0.25) * 0.16, t, 0.6); wet.frequency.setTargetAtTime(under ? 520 : 20000, t, 0.06)
 }
 // single drops landing close by, round and quiet, on top of the wash of the rain
-function patter() { if (!ac || muted || drops < 0.1 || document.hidden || Math.random() > drops * 0.6) return; const f = (380 + Math.random() * 700) * soft * (indoors ? 0.55 : 1); tone(f, 0.06, { to: f * 0.62, vol: (indoors ? 0.035 : 0.022) * (0.3 + Math.random()), type: 'sine', attack: 0.006, bus: world }) }
+function patter() { if (!ac || muted || drops < 0.1 || document.hidden || Math.random() > drops * 0.42) return; const f = (300 + Math.random() * 430) * soft * (indoors ? 0.55 : 1); tone(f, 0.08, { to: f * 0.7, vol: (indoors ? 0.02 : 0.011) * (0.3 + Math.random()), type: 'sine', attack: 0.014, bus: world }) }
 export function dread(v) { if (!ac || Math.abs(v - dreadful) < 0.02) return; dreadful = v; doom.gain.setTargetAtTime(v * 0.17, ac.currentTime, 1.2) } // a hum too low to place, over deep water
 // water running off a hand: many tiny bubbles, each a short note that slides up. That, not hiss, is what makes a sound wet
 function trickle(n, at, span, v, low = 380, high = 1000) { for (let i = 0; i < n; i++) { const u = Math.random(), f = low * (high / low) ** Math.random(); tone(f, 0.045 + Math.random() * 0.05, { to: f * (1.15 + Math.random() * 0.4), vol: v * (1 - u * 0.65) * (0.5 + Math.random() * 0.5), type: 'sine', at: at + u * span, attack: 0.004 }) } }
@@ -55,6 +55,7 @@ function burst(freq, dur, vol, type = 'bandpass', q = 1, { at = 0, to = 0, attac
   n.connect(f).connect(g).connect(bus); n.start(t, Math.random()); n.stop(t + dur)
 }
 export const sfx = {
+  heart: (k = 1) => { tone(62, 0.13, { to: 44, vol: 0.2 * k, type: 'sine', attack: 0.012 }); tone(54, 0.13, { to: 38, vol: 0.14 * k, type: 'sine', at: 0.14, attack: 0.012 }) },
   // one footstep. on: what is underfoot; v: how loud
   step: (on, v = 1) => { const r = 0.88 + Math.random() * 0.24, k = v * (0.85 + Math.random() * 0.3)
     if (on === 'water') { burst(520 * r, 0.24, 0.13 * k, 'bandpass', 0.7, { attack: 0.03, to: 980 }) }

@@ -99,7 +99,6 @@ export const FISH = [
   F('brolly', 'Brolly Triggerfish', 'tropic', 2, 'storm', 28, 56, 96, 0.95, 'Opens in heavy rain. Has never once offered to share.'),
   F('firefly', 'Firefly Loach', 'fen', 2, 'dusk', 14, 30, 70, 1.05, 'Believes it is a firefly. The fireflies let it.'),
   F('thunder', 'Thunder Eel', 'ember', 3, 'storm', 80, 150, 210, 1.55, 'Keeps a little lightning in the drawer for later.'),
-  F('teapot', 'Teapot Puffer', 'harbor', 1, 'any', 16, 32, 30, 0.8, 'Whistles when it is ready. Pours beautifully.'),
   F('herring', 'Silver Herring', 'open', 0, 'any', 20, 38, 18, 1.05, 'One of four million. Would like you to know its name is Colin.'),
   F('jester', 'Jester Wrasse', 'tropic', 0, 'any', 14, 30, 17, 0.95, 'Tells one joke, about a sponge, all day long.'),
   F('coal', 'Coal Carp', 'ember', 1, 'any', 30, 64, 46, 1.05, 'Keeps the kitchen warm. Best not hugged.'),
@@ -166,7 +165,7 @@ export const STAR_PRIZES = [[5, 60], [15, 150], [30, 300], [50, 500], [80, 900],
 // Once in a while a fish comes out different. x: how many times the price, w: how often compared with the others
 export const MUTS = {
   giant: { name: 'Giant', x: 2, w: 30, note: 'Half as big again as it ought to be.' }, pale: { name: 'Moonpale', x: 2.5, w: 24, note: 'It has never once been outside.' }, ink: { name: 'Inky', x: 2.5, w: 20, note: 'Dark all the way through.' },
-  glow: { name: 'Glowing', x: 4, w: 13, note: 'You could read by it.' }, gold: { name: 'Golden', x: 6, w: 7, note: 'Heavier than it looks, and it looks heavy.' }, rainbow: { name: 'Rainbow', x: 10, w: 2.5, note: 'Nobody will believe you.' },
+  glow: { name: 'Glowing', x: 4, w: 13, note: 'You could read by it.' }, gold: { name: 'Golden', x: 6, w: 7, note: 'Heavier than it looks, and it looks heavy.' }, rainbow: { name: 'Rainbow', x: 10, w: 2.5, note: 'Nobody will believe you.' }, moon: { name: 'Moonlit', x: 5, w: 40, tale: true, note: 'A bit of the moon stuck to it, and it is in no hurry to give it back.' }, // only at night, once the story is over
 }
 export const MUT = 0.035 // the chance of one, before luck
 
@@ -249,12 +248,12 @@ export const LORE = [
   '"Weather for Anglers." There is a marlin that only comes up in a thunderstorm. Take a boat, and a coat.', '"Knots, Volume Nine." It is all knots.', '"A Short History of the Quay." First there was a fish. Then somebody wanted it.',
   '"Fen Mushrooms." The big spotted ones throw you in the air. The small ones are for soup.', '"Odd Colours." One fish in thirty comes out different. Eat a clover first.', '"The Golden Chest." Map pieces turn up in ordinary chests, on the sea floor.', '"The Lighthouse Keeper." Went up to see the view in spring. Says it is still very good.',
 ]
-export const RODS = [{ name: 'Driftwood', model: 'rod' }, { name: 'Bamboo', model: 'rod_bamboo', rod: 1 }, { name: 'Whalebone', model: 'rod_whale', rod: 2 }, { name: 'Starwood', model: 'rod_star', rod: 3 }, { name: 'Candy cane', model: 'rod_candy', extra: 'candyrod', how: 'Craft it' }, { name: 'Golden', model: 'rod_gold', extra: 'goldrod', how: 'Craft it' }, { name: 'Obsidian', model: 'rod_lava', extra: 'lavarod', lava: true, how: "Cole's boatyard sells it" }]
-export const RIGS = [{ name: 'As it comes' }, { name: 'Sail', model: 'b_sail', extra: 'sailrig' }, { name: 'Dragon', model: 'b_dragon', extra: 'dragonrig' }, { name: 'Swan', model: 'b_swan', extra: 'swanrig' }, { name: 'Lantern', model: 'b_lamp', extra: 'lamprig', how: 'Craft it' }, { name: 'Black flag', model: 'b_pirate', extra: 'flagrig' }]
+export const RODS = [{ name: 'Driftwood', model: 'rod' }, { name: 'Bamboo', model: 'rod_bamboo', rod: 1 }, { name: 'Whalebone', model: 'rod_whale', rod: 2 }, { name: 'Starwood', model: 'rod_star', rod: 3 }, { name: 'Candy cane', model: 'rod_candy', extra: 'candyrod', how: 'Craft it' }, { name: 'Golden', model: 'rod_gold', extra: 'goldrod', how: 'Craft it' }, { name: 'Obsidian', model: 'rod_lava', extra: 'lavarod', lava: true, legend: true, does: 'Fishes in lava, holds legends', about: 'The only rod for the crater on Ember Isle. It holds legendary and mythical fish too', how: "Cole's boatyard sells it" }, { name: 'Moonsilver', model: 'rod_star', tint: 0xb8d4ff, extra: 'moonrod', legend: true, does: 'Holds legendary fish', about: 'Legendary fish break any ordinary rod. This one holds them. It is no good in lava', how: 'Opal at Willow Fen makes it' }]
+export const RIGS = [{ name: 'As it comes' }, { name: 'Sail', model: 'b_sail', extra: 'sailrig' }, { name: 'Dragon', model: 'b_dragon', extra: 'dragonrig' }, { name: 'Swan', model: 'b_swan', extra: 'swanrig' }, { name: 'Lantern', model: 'b_lamp', extra: 'lamprig', how: 'Craft it' }, { name: 'Black flag', model: 'b_pirate', extra: 'flagrig' }, { name: 'Houseboat', model: 'b_house', extra: 'houserig', how: 'The town of Little Haven builds it for you' }]
 
 // Things that happen to everyone at once. len: seconds. own: also comes round by itself
 export const EVENTS = {
-  erupt: { name: 'The volcano is waking up', soon: 'Ember Isle is about to erupt', at: 'ember', len: 100, own: 3 }, stars: { name: 'Falling stars', soon: 'Stars are falling', len: 100, own: 3 }, frenzy: { name: 'Fish frenzy', soon: 'The fish have gone mad', len: 120, own: 4 }, moon: { name: 'Moon hour', soon: 'Everything weighs less', len: 75 },
+  erupt: { name: 'The volcano is waking up', soon: 'Ember Isle is about to erupt', at: 'ember', len: 100, own: 3 }, stars: { name: 'Falling stars', soon: 'Stars are falling', len: 100, own: 3 }, frenzy: { name: 'Fish frenzy', soon: 'The fish have gone mad', len: 120 }, race: { name: 'Legend race', soon: 'A legendary fish is on the move', len: 240, own: 3, many: true }, moon: { name: 'Moon hour', soon: 'Everything weighs less', len: 75 },
   bolts: { name: 'Lightning storm', soon: 'The sky is angry', len: 60 }, quake: { name: 'Earthquake', soon: 'The ground is moving', len: 25 }, doom: { name: 'Meteors', soon: 'The sky is falling', len: 60 },
 }
 // The giants: far too big for one person, though one patient person can do it. hue: colours of the head and the tail, len: metres
@@ -284,7 +283,9 @@ export const COLLECT = {
 export const setOf = (id) => FISH.filter((f) => f.at === id && f.rare < 4 && !f.season)
 
 // Contests: every so often everyone gets five minutes to land the biggest fish in one place. Times in seconds.
-export const FEST = { every: 900, first: 420, notice: 60, len: 300, prize: [80, 45, 25], rest: 10 }
+// prize and rest: playing solo. many and all: with other people, where only people take part and the prizes are bigger
+export const FEST = { every: 900, first: 420, notice: 60, len: 300, prize: [80, 45, 25], rest: 10, many: [150, 90, 50], all: 20 }
+export const RACE = { win: 250, tried: 40, wide: 60 } // coins for the first to land the legend, and for everybody who went after it
 // Town orders, filled by everyone together. at: only fish from there; rare: this rare or more. A shared server asks for twice as many.
 export const TOWN = [
   { name: 'Supper on the quay', ask: 'fish of any kind', need: 25, gives: 'Lanterns over the quay' },
@@ -345,15 +346,16 @@ export const TOOLS = {
 }
 export const EXTRAS = {
   crown: { name: 'Crown', desc: 'Does nothing at all. Looks terrific', cost: 500 },
+  moonrod: { name: 'Moonsilver rod', desc: 'Legendary fish break any ordinary rod. This one holds them. Choose it in your bag', cost: 480 },
   sailrig: { name: 'Sail for boats', desc: 'Looks fast. Goes the same', cost: 160 }, swanrig: { name: 'Swan boat parts', desc: 'Turns any boat you steer into a swan', cost: 260 }, dragonrig: { name: 'Dragon boat parts', desc: 'Turns any boat you steer into a dragon', cost: 340 }, flagrig: { name: 'Black flag for boats', desc: 'Everyone will know you mean business', cost: 210 },
-  lavarod: { name: 'Obsidian rod', desc: 'The only rod that can fish in the crater on Ember Isle. Pick it under Change your look, Rod', cost: 900 }, fireparka: { name: 'Fireproof parka', desc: 'Lava hurts half as much while you wear it', cost: 380 },
+  lavarod: { name: 'Obsidian rod', desc: 'The only rod that can fish in the crater on Ember Isle, and it holds legendary fish too. Choose it in your bag', cost: 900 }, fireparka: { name: 'Fireproof parka', desc: 'Lava hurts half as much while you wear it', cost: 380 },
   sunhat: { name: 'Sun hat', desc: 'Wide enough for two', cost: 70 }, minerhat: { name: 'Miner helmet', desc: 'With a lamp on the front', cost: 120 }, viking: { name: 'Horned helmet', desc: 'Real vikings never wore these. Never mind', cost: 150 }, sharkhat: { name: 'Shark hood', desc: 'Fools nobody, least of all sharks', cost: 180 }, diverhat: { name: 'Diving helmet', desc: 'Brass, heavy, and splendid', cost: 320 },
   floatie: { name: 'Duck ring', desc: 'To wear round your middle', cost: 90 }, rosecoat: { name: 'Rose coat', desc: 'A wool coat and scarf in pink', cost: 160 }, nightcoat: { name: 'Midnight captain coat', desc: 'Black, with gold on the edges', cost: 240 },
 }
 // who sells what. bait: item and price
 export const SHOPS = {
   marlow: { name: "Marlow's store", gear: Object.keys(GEAR), tools: ['sling', 'paddle', 'bow', 'harpoon'], extras: ['crown', 'sunhat', 'viking', 'floatie', 'rosecoat', 'nightcoat'], bait: { worm: 4, dough: 8, berries: 9, clover: 14 } },
-  opal: { name: "Opal's herb table", gear: [], tools: [], extras: ['swanrig', 'sharkhat'], bait: { worm: 3, dough: 7, fly: 16, glowbait: 20, goldbait: 58, honey: 16, clover: 12 } },
+  opal: { name: "Opal's herb table", gear: [], tools: [], extras: ['moonrod', 'swanrig', 'sharkhat'], bait: { worm: 3, dough: 7, fly: 16, glowbait: 20, goldbait: 58, honey: 16, clover: 12 } },
   cole: { name: "Cole's boatyard", gear: ['oars', 'fins', 'tank'], tools: ['crossbow', 'harpoon'], extras: ['lavarod', 'fireparka', 'minerhat', 'diverhat', 'sailrig', 'dragonrig', 'flagrig'], bait: { spicebait: 24, coconut: 14 } },
 }
 export const HP = 100, SHIELD = 6 // seconds nobody can hurt you after you come back
@@ -370,32 +372,18 @@ export const PAINTS = [{ name: 'Its own colour' }, { name: 'Ember', col: 0x2a202
 
 export const PEOPLE = [
   { id: 'marlow', name: 'Marlow', region: 'harbor', at: [-3.4, 4.4], yaw: 0.5, shop: true,
-    hello: ['I take fish. You take whatever is on the shelf. That is the whole economy.'],
-    legend: ['You have met everyone, then. So I can tell you about Old Moonjaw.', 'It comes to this quay at night, when the sun is round the far side. Bring good line.'] },
+    hello: ['I take fish. You take whatever is on the shelf. That is the whole economy.'] },
   { id: 'ines', name: 'Ines', region: 'harbor', at: [5.2, 6.6], yaw: -0.5,
-    quest: { need: 'any', count: 3, reward: 45, title: 'Three for Ines', task: 'Catch any 3 fish from the quay' },
-    first: ['New here? Lovely. I am Ines, and I will teach you to fish.', 'Go and stand at the end of the jetty. The note under your map tells you what to do, and I will watch from here.', 'Bring in three of anything and I will pay you for them properly.'],
-    ask: ['New here? Walk far enough in any direction and you will be back for supper.', 'Stand on the dock, face the water, hold the cast button and let go. When the float goes under, strike!', 'Then hold to reel it in. When it runs, let go, or the line will snap. When it rests, reel again.', 'Bring in three of anything and I will pay you for them properly.'],
-    wait: ['Three fish. Any fish. I am not picky.'],
-    done: ['Look at you! A proper angler.', 'Bram is camped up north-east by the red maples, staring at one carp. Marlow will trade you a slingshot, too, if the gulls get cheeky.'] },
+    hello: ['Walk far enough in any direction and you will be back for supper.', 'The fish are good today. They usually are, if you let go when they run.'] },
   { id: 'bram', name: 'Bram', region: 'lake', at: [5.4, 9.8], yaw: 2.6,
-    quest: { need: 'carp', count: 1, reward: 90, title: 'The red one', task: 'Catch a Maple Carp at Maple Mirror, by day' },
-    ask: ['Shh. There is a carp in there the colour of a post box.', 'It only shows itself in daylight. I have named it, so I cannot catch it. Could you?'],
-    wait: ['Daylight. Red. About yea big. Do not tell it I said hello.'],
-    done: ['There it is. Smaller than I had been telling people.', 'If you like the cold, Yuki is on the far side of Frostcap. Keep heading east.'] },
+    hello: ['Shh. The lake is thinking.', 'Look at that. You can see the trees twice.'] },
   { id: 'yuki', name: 'Yuki', region: 'frost', at: [-9.6, 3.2], yaw: 1.2,
-    quest: { need: 'pike', count: 1, reward: 130, title: 'Cold case', task: 'Catch an Icicle Pike at Frostcap, by day' },
-    ask: ['Oh! A person. I have been practising conversations with the snowman.', 'An Icicle Pike took my good glove. I want a word with it.'],
-    wait: ['The pike bites by day. It pulls hard, so let go when it runs and do not rush.'],
-    done: ['No glove. But it does look sorry.', 'Tavi lives on the warm side, past the quay. Send me a postcard. We have post, somewhere.'] },
+    hello: ['Hello! I had a whole sentence ready.', 'Send me a postcard. We have post, somewhere.'] },
   { id: 'tavi', name: 'Tavi', region: 'tropic', at: [6.6, -3.4], yaw: -2.0,
-    quest: { need: 'lantern', count: 1, reward: 180, title: 'Leave a light on', task: 'Catch a Lantern Grouper at Coral Shallows, by night' },
-    ask: ['My lamp went out, and I had an idea. Not a good idea. A big idea.', 'There is a grouper that glows. It comes up at night.'],
-    wait: ['Wait for dark. Or borrow a boat and chase the night round the planet.'],
-    done: ['Brighter than the lamp ever was! I will put it in the lagoon, where it can heckle me.'] },
+    hello: ['I am having an idea. Stand back a little.', 'The grouper says hello. Well. It glowed at me.'] },
   // these two came later and wear the same clothes players do (look: see look.js)
   { id: 'opal', name: 'Opal', region: 'fen', at: [-3.4, 5.4], yaw: 0.6, shop: true, look: { gender: 'girl', outfit: 3, skin: 4, hair: 8, hairCol: 5, coat: 7, trim: 3, hat: 10, hatCol: 7, glasses: 1, extra: 1, extraCol: 5 },
-    hello: ['Mind the frogs. They are listening. Everything on this table grew within ten steps of it.', 'Bring me what you find and I will buy it. Or put it together yourself, under Menu, Craft.'] },
+    hello: ['Mind the frogs. They are listening. Everything on this table grew within ten steps of it.', 'Bring me what you find and I will buy it. Or put it together yourself, if you know how to craft.'] },
   { id: 'cole', name: 'Cole', region: 'ember', at: [21, 12], yaw: 1.2, shop: true, look: { gender: 'boy', outfit: 2, skin: 5, hair: 9, hairCol: 0, coat: 2, trim: 5, boots: 6, face: 2, extra: 3, extraCol: 5 },
     hello: ['Everybody says do not build boats beside a volcano. But you never run out of firewood.', 'When the ground hums, stand back from the smoke rings. Afterwards the ember stones are yours to pick up.'] },
   // Little Haven. opens: what they show you after a word
@@ -406,5 +394,5 @@ export const PEOPLE = [
   { id: 'juniper', name: 'Juniper', region: 'town', at: [-7, 12.4], yaw: 0.4, opens: 'garden', look: { gender: 'neither', outfit: 0, skin: 2, hair: 7, hairCol: 6, coat: 6, trim: 4, hat: 4, hatCol: 2 },
     hello: ['The garden belongs to everybody. Plant something, go fishing, and it will be ready when you come back.', 'The crab pots on the jetty are for everybody, too. The crabs were not asked.'] },
   { id: 'pip', name: 'Pip', region: 'harbor', at: [-1.6, 10.4], yaw: 0.7, opens: 'board', look: { gender: 'boy', outfit: 2, skin: 2, hair: 2, hairCol: 1, coat: 7, trim: 0, hat: 2, hatCol: 1, extra: 0, extraCol: 0 },
-    hello: ['I am Pip! I meet the boats and I mind the notice board. New requests go up on it every day.', 'Marlow has the shop, Ines pays for good fish, and the baker is behind the library. Everybody here will wave if you do.', 'When you want a place of your own, take a boat to Little Haven, over to the north-west. There is a cottage waiting for you. Expeditions leave from the jetty there.'] },
+    hello: ['I am Pip! I meet the boats and I mind the notice board. New requests go up on it every day.', 'Marlow has the shop, Ines pays for good fish, and the baker is behind the library. Everybody here will wave if you do.', 'Little Haven is over to the north-west, once you have a boat. Expeditions leave from the jetty there. And ask Ines about the moon!'] },
 ]

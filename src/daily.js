@@ -25,18 +25,21 @@ const KINDS = [
   (r) => { const k = Math.floor(r() * 3), cm = [45, 60, 75][k]; return { title: 'A big one', task: `Catch a fish longer than ${cm} cm`, need: 1, pay: 32 + k * 14, at: 'lake', fits: (e) => e.t === 'fish' && e.cm > cm } },
   () => ({ title: 'Something special', task: 'Catch a rare fish, or better', need: 1, pay: 60, fits: (e) => e.t === 'fish' && e.f.rare >= 2 }),
   (r) => { const part = r() < 0.5 ? 'dawn' : 'dusk'; return { title: part === 'dawn' ? 'The early shift' : 'The late shift', task: `Catch a fish while it is ${part}`, need: 1, pay: 35, fits: (e) => e.t === 'fish' && e.part === part } },
+  () => ({ title: 'Not one lost', task: 'Land 3 fish in a row without losing one', need: 3, pay: 40, fits: (e) => (e.t === 'fish' ? true : e.t === 'lost' ? 'zero' : false) }),
   () => ({ title: 'Lost property', task: 'Open a sunken chest', need: 1, chest: true, pay: 45, fits: (e) => e.t === 'chest' }),
 ]
+// once the story is over everybody asks for more, and pays for it
+const harder = (j) => (!save.story || save.story.c < 8 ? j : j.need > 1 ? { ...j, need: j.need + 3, pay: Math.round(j.pay * 2), task: j.task.replace(/\d+/, j.need + 3) } : { ...j, pay: Math.round(j.pay * 1.6) })
 let made = null
 export function jobs(day = today()) {
-  if (made?.day === day) return made.list; const r = rng(day * 7919), mix = (l) => l.map((v) => [r(), v]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), who = mix([...PEOPLE]), kinds = mix([...KINDS])
-  return (made = { day, list: [0, 1, 2].map((i) => ({ ...kinds[i](r), who: who[i].id, name: who[i].name, ...SAY[who[i].id], i })) }).list
+  const hard = save.story?.c >= 8; if (made?.day === day && made.hard === hard) return made.list; const r = rng(day * 7919), mix = (l) => l.map((v) => [r(), v]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), who = mix([...PEOPLE]), kinds = mix([...KINDS])
+  return (made = { day, hard, list: [0, 1, 2].map((i) => ({ ...harder(kinds[i](r)), who: who[i].id, name: who[i].name, ...SAY[who[i].id], i })) }).list
 }
 // the player's own progress; a new day starts a clean page
 export function page(day = today()) { let d = save.daily; if (!d || d.day !== day) { d = save.daily = { day, n: [0, 0, 0], paid: [0, 0, 0] } } if (save.streak.last < day - 1) save.streak.n = 0; return d }
 export const isReady = (j) => page().n[j.i] >= j.need && !page().paid[j.i]
 export function count(e) { // returns the jobs this finished
-  const d = page(), out = []; for (const j of jobs()) if (!d.paid[j.i] && d.n[j.i] < j.need && j.fits(e)) { d.n[j.i]++; if (d.n[j.i] >= j.need) out.push(j) } return out
+  const d = page(), out = []; for (const j of jobs()) if (!d.paid[j.i] && d.n[j.i] < j.need) { const v = j.fits(e); if (v === 'zero') d.n[j.i] = 0; if (v !== true) continue; d.n[j.i]++; if (d.n[j.i] >= j.need) out.push(j) } return out
 }
 // hand one in: coins, and the first of the day keeps your run of days going
 export function pay(j) {

@@ -19,6 +19,7 @@ export const U = {
   uWx: { value: new THREE.Vector4(0, 0, 0, 0) }, // weather where you are: cloud cover, rain, fog, wind
   uFlash: { value: 0 }, // lightning
   uHaze: { value: 1 }, // less than 1 through the telescope
+  uMoon: { value: 1 }, // 0 while the moon is missing from the water
   uDread: { value: 0 }, // 1 over the Long Drop: the day goes out of everything
   uUnder: { value: 0 }, // 1 while the camera is below the sea
   uRip: { value: v4(14).map((v) => v.set(0, 0, 0, -99)) }, // spreading rings on the water, w = when each began
@@ -33,7 +34,7 @@ float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
 `
 // how high the sun stands over a spot, as weights for day and for the golden hour
 const TIME = /* glsl */ `
-uniform vec3 uSunV; uniform vec4 uWx; uniform float uUnder, uFlash, uHaze, uDread;
+uniform vec3 uSunV; uniform vec4 uWx; uniform float uUnder, uFlash, uHaze, uDread, uMoon;
 float dayAt(float e){ return smoothstep(-.2,.22,e)*(1.-.86*uDread); }
 float duskAt(float e){ return smoothstep(.50,.04,abs(e-.05)); }
 float riseAt(vec3 up){ return smoothstep(-.22,.22,dot(up,uSunV)); } // 1 at dawn, 0 at dusk
@@ -50,6 +51,12 @@ vec3 skyCol(vec3 v){
 // what the sea looks like when you peer into it, or stand in it
 vec3 deepCol(vec3 v, vec3 up){ float e = dot(up,uSun), day = dayAt(e); return mix(vec3(.006,.060,.095), vec3(.045,.330,.350), smoothstep(-.75,.95,dot(v,up)))*mix(vec3(.10,.15,.26), mix(vec3(1.),vec3(.95,.62,.60),duskAt(e)), day)*(1.-.40*uWx.x); }`
 
+// The swell: three long waves crossing each other, higher the harder it blows and flat near the shore. The same sums below for whatever floats on it
+const SWELL = /* glsl */ `
+float swell(vec3 q, float deep, out vec3 g){
+  float a = (.025+.50*uWx.w*uWx.w)*smoothstep(.25,3.,deep), t = uTime, A = dot(q,vec3(.30,.18,.24))+t*1.05, B = dot(q,vec3(-.28,.42,.34))-t*1.4, C = dot(q,vec3(.62,-.50,.55))+t*2.;
+  g = a*(cos(A)*.5*vec3(.30,.18,.24)+cos(B)*.3*vec3(-.28,.42,.34)+cos(C)*.2*vec3(.62,-.50,.55)); return a*(sin(A)*.5+sin(B)*.3+sin(C)*.2);
+}`
 const VERT = /* glsl */ `
 #include <common>
 #include <skinning_pars_vertex>
@@ -77,6 +84,9 @@ uniform vec4 uFlex; // how bowed, to the side, how long
 attribute float aMouth; uniform vec2 uTalk;
 #endif
 uniform float uTime; uniform vec4 uPlayer, uWx;
+#ifdef WAVES
+${SWELL}
+#endif
 varying vec3 vW, vWN, vTint; varying vec2 vUv; varying float vZ, vGlow, vU;
 void main(){
   vec3 objectNormal = normal; vec3 transformed = position; vU = 1.;
@@ -142,6 +152,9 @@ void main(){
   #else
   w.xyz += aFx.y*(.05+.09*uWx.w)*vec3(sin(uTime*1.3+w.y*.9+w.x), sin(uTime*1.1+w.z*1.1), cos(uTime*1.2+w.x*.8));
   w.xyz += aFx.y*(.012+.02*uWx.w)*vec3(sin(uTime*3.7+w.y*6.), sin(uTime*4.1+w.z*7.), cos(uTime*3.3+w.x*6.));
+  #endif
+  #ifdef WAVES
+  { vec3 g0; w.xyz += normalize(w.xyz)*swell(w.xyz, -aFx.x*8., g0); }
   #endif
   vW = w.xyz; vWN = normalize(mat3(modelMatrix)*n); vUv = uv; vGlow = aFx.x;
   vec4 v = viewMatrix*w; vZ = -v.z; gl_Position = projectionMatrix*v;
@@ -235,9 +248,10 @@ void main(){
   float wet = max(1.-smoothstep(.02,.30,h+(n2-.5)*.16), uWx.y*.62*(1.-frost)); col *= mix(vec3(1.), vec3(.50,.48,.47), wet); ro = mix(ro,.32,wet);
   float turf = h-beach-(n1-.5)*.7-(n2-.5)*.24;
   if(turf>-.25 && frost<1.){
-    float k = tri(tTurf,.42,vec3(.3)); vec3 a = mix(uGrass2[b]*.50, uGrass[b]*.92, smoothstep(.2,.85,gV*.6+n2*.4)); a = mix(a, vec3(.20,.13,.075), smoothstep(.62,.80,n1+k*.12)*.55);
+    float k = tri(tTurf,.42,vec3(.3)); vec3 a = mix(uGrass2[b]*.62, uGrass[b]*.86, smoothstep(.44,.56,n2+(gV-.5)*.12)); a = mix(a, uGrass[b]*1.02, smoothstep(.60,.68,n1+(n2-.5)*.2)*.8); // painted patches rather than real turf
+   
     if(b==5) a = mix(vec3(.060,.052,.056), vec3(.21,.17,.165), smoothstep(.15,.95,gV*.7+n2*.3)); // ash
-    float m = smoothstep(-.09,.09,turf+(k-hs)*.35)*(1.-frost); col = mix(col,a,m); g = mix(g,gB*1.0,m); ro = mix(ro,.95,m);
+    float m = smoothstep(-.06,.06,turf+(k-hs)*.13)*(1.-frost); col = mix(col,a,m); g = mix(g,gB*.22,m); ro = mix(ro,.95,m);
   }
   float snow = max(frost*smoothstep(-.12,.10,turf), (b==5||b==4||b==3) ? 0. : smoothstep(-.1,.2,min(h-6.4-(n1-.5)*2., (slope-.6)*3.)));
   if(snow>0.){ float k = tri(tSnow,.28,vec3(.7)); vec3 a = mix(vec3(.62,.72,.86), vec3(.93,.95,.98), .35+.65*k); col = mix(col,a,snow); g = mix(g,gB*.45,snow); ro = mix(ro,.62,snow); }
@@ -254,8 +268,12 @@ void main(){
   oColor = vec4(air(c),1.);
 }`
 
+export function swell(d, deep) {
+  const w = U.uWx.value.w, k = Math.min(1, Math.max(0, (deep - 0.25) / 2.75)), a = (0.025 + 0.5 * w * w) * k * k * (3 - 2 * k), t = U.uTime.value; if (!a) return 0; const x = d.x * 120, y = d.y * 120, z = d.z * 120
+  return a * (Math.sin(x * 0.3 + y * 0.18 + z * 0.24 + t * 1.05) * 0.5 + Math.sin(-x * 0.28 + y * 0.42 + z * 0.34 - t * 1.4) * 0.3 + Math.sin(x * 0.62 - y * 0.5 + z * 0.55 + t * 2) * 0.2)
+}
 const WATER = /* glsl */ `
-${HEAD}${TRI}
+${HEAD}${TRI}${SWELL}
 uniform sampler2D tSea, tLace; uniform vec4 uRip[14]; uniform float uRipA[14];
 float ring(vec3 c, float s, float speed){ float d = distance(vW,c); if(s<=0. || d>2.6*s) return 0.; return sin(d*13.-uTime*speed*8.)*(1.-d/(2.6*s))*smoothstep(0.,.12,d); }
 void main(){
@@ -264,11 +282,14 @@ void main(){
   float h1 = tri(tSea,.16,vec3(t*.018,t*.011,-t*.014)); vec3 g = gB; float h2 = tri(tSea,.47,vec3(-t*.030,t*.024,t*.021)); g = g*.8+gB*.55;
   float far = clamp(9./max(vZ,1.),.25,1.), rp = ring(uBob.xyz,uBob.w,1.)+ring(uPlayer.xyz,uPlayer.w,1.3), crest = 0.;
   for(int i=0;i<14;i++){ float g0 = t-uRip[i].w; if(g0<0. || g0>3.) continue; float d0 = distance(vW,uRip[i].xyz), q = d0-g0*1.35-.08; if(abs(q)>.75) continue; float k = uRipA[i]*exp(-q*q*(16.-g0*3.))*(1.-g0/3.)*(1.-g0/3.); rp += sin(q*13.)*k*1.6; crest += k*smoothstep(.35,1.,exp(-q*q*60.)); }
+  vec3 gs; float high = swell(vW, depth, gs);
+  float bk = noise(vW*.21)*1.6+noise(vW*.7)*.35, ph = fract(depth*1.05+t*(.15+.09*uWx.w)+bk), la = smoothstep(.0,.05,depth)*smoothstep(1.7,.5,depth)*(.6+.5*uWx.w)*far, lip = smoothstep(.0,.07,ph)*smoothstep(.34,.07,ph)*la; // small waves rolling up the beach
+  rp += lip*.75; crest += lip*.95;
   if(uWx.y>.02) for(int i=0;i<2;i++){ // raindrops: little rings opening and fading
     vec3 q0 = vW*(1.5+float(i)*.8)+float(i)*7.3, id = floor(q0), f0 = fract(q0)-.5; float s0 = hash(id), t0 = fract(t*(.9+s0*.5)+s0*9.), d1 = length(f0-(vec3(s0,hash(id+3.),hash(id+8.))-.5)*.5);
     float k0 = smoothstep(.07,.0,abs(d1-t0*.42))*(1.-t0)*uWx.y*far*1.5; rp += k0*.9; crest += k0*.35;
   }
-  vec3 N = tilt(up,g,(.42+.55*uWx.w)*far);
+  vec3 N = tilt(up,g,(.42+.55*uWx.w)*far); N = tilt(N,gs,1.5);
   vec3 dr = vec3(dFdx(rp),dFdy(rp),0.); N = normalize(N - (dFdx(vW)*dr.x/max(dot(dFdx(vW),dFdx(vW)),1e-5)+dFdy(vW)*dr.y/max(dot(dFdy(vW),dFdy(vW)),1e-5))*.022*step(1e-4,abs(rp)));
   float d = depth+(h1-.5)*.30, sh = mix(.45,1.,shadowAt(vW+up*.1));
   if(!gl_FrontFacing){ // the surface from below: a bright window overhead, a dark mirror around it
@@ -279,9 +300,10 @@ void main(){
   vec3 c = mix(vec3(.17,.50,.42), vec3(.030,.235,.275), smoothstep(.15,1.15,d)); c = mix(c, vec3(.010,.090,.150), smoothstep(.9,2.5,d)); c *= .80+.42*h2;
   vec3 lit = mix(vec3(.070,.115,.24), mix(vec3(1.0,.96,.90), mix(vec3(.90,.52,.44),vec3(.92,.78,.74),riseAt(up)), dusk), day)*sh*(1.-.42*uWx.x); c *= lit;
   float F = .025+.975*pow(1.-max(dot(N,V),0.),4.6); vec3 R = reflect(-V,N); R = normalize(R+up*max(0.,.03-dot(R,up))); c = mix(c, skyCol(R)*mix(.75,1.,sh), clamp(F,0.,.82));
-  vec3 G = tilt(up,g,.55), S = mix(-uSun,uSun,step(0.,e)); c += mix(vec3(.30,.36,.50), mix(vec3(1.5,1.05,.62),vec3(1.7,.72,.30),dusk), day)*(1.-uWx.x)*pow(max(dot(G,normalize(V+S)),0.),190.)*2.4*smoothstep(.0,.12,abs(e))*sh;
+  vec3 G = tilt(up,g,.55), S = mix(-uSun,uSun,step(0.,e)); c += mix(vec3(.42,.50,.70)*uMoon, mix(vec3(1.5,1.05,.62),vec3(1.7,.72,.30),dusk), day)*(1.-uWx.x)*pow(max(dot(G,normalize(V+S)),0.),190.)*2.4*smoothstep(.0,.12,abs(e))*sh;
   tri(tLace,.62,vec3(t*.012,0.,t*.009)); float lace = gV, b = noise(vW*1.3+t*.1), edge = d-.035-.035*sin(t*.8+b*5.);
   float foam = smoothstep(.055,.0,edge)*(.55+.45*smoothstep(.2,.6,lace)) + smoothstep(.36,.0,edge)*smoothstep(.38,.72,lace)*.85 + smoothstep(.12,.0,abs(edge-.62-b*.3))*smoothstep(.45,.8,lace)*.5;
+  foam += smoothstep(.12,.40,high+(h2-.5)*.22)*uWx.w*smoothstep(.40,.78,lace)*.85; // white tops when it blows
   foam = clamp(foam + smoothstep(.5,.95,abs(rp))*.16 + crest*(.45+.55*lace), 0., 1.); c = mix(c, vec3(.95,.93,.86)*lit*1.05, foam*.9);
   float slant = max(dot(up,V),.02), chord = 120.*(1.-sqrt(1.-slant*slant)); // looking low across the water you see less and less into it, and never past the edge of the sea floor
   float a = max(mix(.16,.34,smoothstep(.02,4.5,d)), 1.-exp(-max(d,0.)/slant*.058)); a = max(a, smoothstep(.45,.85,d/max(chord,.01)));
@@ -363,8 +385,8 @@ float eye(vec2 p, float r){ return exp(-dot(p,p)/(r*r)); }
 void main(){
   vec2 p = q/uIt.z; p += vec2(sin(p.y*2.3+uTime*1.7)+.5*sin(p.y*5.1-uTime*2.9), sin(p.x*2.1-uTime*1.4)+.5*sin(p.x*4.7+uTime*2.3))*.13;
   float a = atan(p.y,p.x), l = length(p), arms = 4.4+3.*pow(.5+.5*cos((a-.2)*8.+sin(l*.7+uTime*.8)*.7),2.2), body = 1.-smoothstep(arms*.55,arms,l); body = max(body, 1.-smoothstep(2.4,4.6,length((p-vec2(0.,-4.2))*vec2(1.,.85)))); body *= 1.-smoothstep(6.4,8.,l);
-  vec2 e = vec2(abs(p.x)-2.1,p.y-3.); float g = eye(e,1.5)*.30+eye(e,.72)*1.1, slit = eye(e*vec2(4.6,1.25),.62), m = length(p), w = 2.1*uIt.y;
-  vec3 c = vec3(1.5,.86,.12)*g*(1.-.86*slit) + vec3(1.,.55,.1)*(eye(vec2(abs(p.x)-3.6,p.y-1.3),.34)+eye(vec2(abs(p.x)-1.,p.y-3.95),.24))*.5 + vec3(.85,.10,.07)*exp(-pow((m-w)*1.5,2.))*.38*smoothstep(.5,1.1,uIt.y);
+  vec2 e = vec2(abs(p.x)-2.1,p.y-3.); float g = eye(e,1.5)*.30+eye(e,.72)*1.1, m = length(p), w = 2.1*uIt.y;
+  vec3 c = vec3(1.5,.86,.12)*g + vec3(1.,.55,.1)*(eye(vec2(abs(p.x)-3.6,p.y-1.3),.34)+eye(vec2(abs(p.x)-1.,p.y-3.95),.24))*.5 + vec3(.85,.10,.07)*exp(-pow((m-w)*1.5,2.))*.38*smoothstep(.5,1.1,uIt.y);
   c = c*uIt.x + vec3(.10,.30,.32)*body*uFlash*.8*smoothstep(.05,.3,uIt.x); oColor = vec4(c, body*.62*min(1.,uIt.x*1.6)*(1.-uFlash*.5));
 }` })
 export const soaked = (m, wet) => own(m, { uWet: wet }, { WET: 1 })
@@ -372,21 +394,20 @@ export const soaked = (m, wet) => own(m, { uWet: wet }, { WET: 1 })
 const PLAIN = `${HEAD}
 void main(){ vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); vec3 c = shade(a,N,.35,.25,1.); if(vGlow>.5) c = max(c,a*1.5); oColor = vec4(air(c),1.); }`
 export const plain = mat(PLAIN)
-// the inside of a mouth
-export const gum = mat(`${HEAD}
-void main(){ vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); oColor = vec4(air(shade(a,N,.3,.8,1.)),1.); }`, {}, { side: THREE.DoubleSide })
-// wet scales on a long body: vUv counts scales round and along it. Where they would be too small to draw they fade out
+// the sea serpent's long body, smooth and spotted like its neck: vUv.x runs from the belly (0) over the side to the back (13), vUv.y along it
 export const scaly = mat(`${HEAD}${BUMP}
 void main(){
-  vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); float ro = .5;
-  if(vGlow<.25){ vec2 q = vUv; q.x += .5*mod(floor(q.y),2.); vec2 f = vec2(fract(q.x)-.5, fract(q.y)-.35); float w = max(fwidth(vUv.x),fwidth(vUv.y)), k = 1.-smoothstep(.16,.5,w), e = smoothstep(.34,.56,length(f*vec2(1.,.85)));
-    N = bump(N, .5+f*vec2(.30,.24)*k, 1.); a *= 1.+k*(.06-.26*e+.12*(noise(vec3(floor(q),3.))-.5)); a *= .92+.3*noise(vec3(vUv*.16,1.)); ro = mix(.42,.3,k); }
+  vec3 a = lin(vTint), N = normalize(vWN)*(gl_FrontFacing?1.:-1.); float ro = .4;
+  if(vGlow<.25){ float w = max(fwidth(vUv.x),fwidth(vUv.y)), y = (fract(vUv.y/5.1)-.5)*5.1, e = max(w,.08);
+    a = mix(a, lin(vec3(.91,.72,.47)), (1.-smoothstep(3.6,3.9,vUv.x))*(1.-smoothstep(.62-e,.62+e,abs(y)))*.8);
+    a = mix(a, lin(vec3(1.,.76,.35)), 1.-smoothstep(.95-e,.95+e,length(vec2(vUv.x-7.2,y)))); a = mix(a, lin(vec3(.85,1.,.94)), 1.-smoothstep(.45-e,.45+e,length(vec2(vUv.x-5.4,y+.9))));
+    a *= .94+.12*noise(vec3(vUv*.3,1.)); }
   oColor = vec4(air(shade(a,N,ro,.2,.8)),1.);
 }`, {}, { side: THREE.DoubleSide })
 export const weed = mat(PLAIN, {}, { side: THREE.DoubleSide })
 export const GRASS_REACH = 21
 export const grass = mat(`${HEAD}
-void main(){ vec3 a = lin(vTint)*mix(.30,1.25,vU), N = normalize(mix(normalize(vWN),normalize(vW),.75)); oColor = vec4(air(shade(a,N,.8,.45,.35)),1.); }`, {}, { side: THREE.DoubleSide, defines: { GRASS: GRASS_REACH.toFixed(1) } })
+void main(){ vec3 a = lin(vTint)*mix(.52,1.22,smoothstep(.05,.8,vU)), N = normalize(mix(normalize(vWN),normalize(vW),.86)); oColor = vec4(air(shade(a,N,.9,.45,.15)),1.); }`, {}, { side: THREE.DoubleSide, defines: { GRASS: GRASS_REACH.toFixed(1) } })
 export const flower = mat(PLAIN, {}, { side: THREE.DoubleSide, defines: { GRASS: '26.0' } })
 export const flame = mat(`${HEAD}
 void main(){ vec3 V = normalize(cameraPosition-vW); float f = abs(dot(normalize(vWN),V)); oColor = vec4(mix(vec3(1.5,.28,.04),vec3(2.4,1.5,.55),f*f)*(.85+.3*noise(vW*5.-normalize(vW)*uTime*5.)), smoothstep(.05,.5,f)); }`, {}, { transparent: true, depthWrite: false })
@@ -426,7 +447,7 @@ export const cloud = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transp
   hi = mix(hi, vec3(dot(hi,vec3(.33)))*.6, uWx.x); lo = mix(lo, vec3(dot(lo,vec3(.33)))*.6, uWx.x);
   oColor = vec4(mix(mix(lo,hi,smoothstep(.2,.85,l)), skyCol(-V), .80*(1.-exp(-max(vZ-40.,0.)*.0065))), smoothstep(.98,.25,r+(.55-t.z)*1.1)*.62*smoothstep(4.,16.,vZ)*(1.-uUnder)); }` })
 export const sky = mat(SKY, {}, { side: THREE.BackSide, depthWrite: false })
-export const water = mat(WATER, { tSea: { value: null }, tLace: { value: null } }, { transparent: true, side: THREE.DoubleSide, forceSinglePass: true })
+export const water = mat(WATER, { tSea: { value: null }, tLace: { value: null } }, { transparent: true, side: THREE.DoubleSide, forceSinglePass: true, defines: { WAVES: 1 } })
 export const terrain = (centers, g1, g2, R) =>
   mat(TERRAIN(centers.length), { uRC: { value: centers }, uGrass: { value: g1 }, uGrass2: { value: g2 }, uR: { value: R }, tSand: G.sand, tTurf: G.turf, tRock: G.rock, tSnow: G.snow })
 
@@ -481,7 +502,7 @@ void main(){
 }`
 
 export class Renderer {
-  quality = 1; sharp = 1
+  quality = 1; sharp = 1; lite = false; n = 0 // lite: shadows are drawn anew every second picture only
   constructor(canvas) {
     const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
     r.autoClear = true; r.outputColorSpace = THREE.LinearSRGBColorSpace // the film pass does its own conversion
@@ -520,9 +541,9 @@ export class Renderer {
     this.rt.setSize(Math.round(w * d), Math.round(h * d))
   }
   shadows(size) { U.uShadowOn.value = size ? 1 : 0; if (size) this.srt.setSize(size, size) } // 0 turns them off
-  render(scene, camera, focus) {
+  render(scene, camera, focus) { const still = this.lite && this.n++ % 2 === 1 && this.focus?.distanceTo(focus) < 1.5
     U.uUnder.value = !U.uInside.value && camera.position.length() < 120 ? 1 : 0
-    const c = this.scam
+    const c = this.scam; if (!still) { (this.focus ??= focus.clone()).copy(focus)
     c.up.set(0, 1, 0)
     if (Math.abs(U.uLight.value.y) > 0.9) c.up.set(1, 0, 0)
     c.position.copy(focus).addScaledVector(U.uLight.value, 45)
@@ -534,7 +555,7 @@ export class Renderer {
       this.r.setRenderTarget(this.srt)
       this.r.render(scene, c)
       scene.overrideMaterial = null
-    }
+    } }
     this.r.setRenderTarget(this.rt)
     this.r.render(scene, camera)
     this.r.setRenderTarget(null)

@@ -4,18 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#f4cfae" />
-  <title>Small Fry</title>
+  <title>Moonjaw</title>
   <meta name="claude:search" content="A cosy 3D multiplayer fishing game on a small round planet, with storybook 3D characters and scenery in warm film-like light. Walk, swim, dive or row between a harbour, maple lake, snowy mountain, coral beach, willow marsh and volcano island. Catch 67 kinds of fish, some only at dawn, in storms or in lava, climb the lighthouse, enter fishing contests, dive for treasure, help the neighbours each day, build up the town together, trade for gear, change clothes and chat. Also: browser game, angling game, small planet game.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23295f94'/%3E%3Cpath d='M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z' fill='%23ffd166'/%3E%3C/svg%3E" />
   <style>
-    #boot { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; background: #f4cfae; transition: opacity .6s } #boot.out { opacity: 0; pointer-events: none }
-    #boot svg { width: min(190px, 44vw); height: auto; filter: drop-shadow(0 10px 14px #3a2c4a40) } #boot .meter { width: min(260px, 62vw); height: 14px; border-radius: 9px; background: #fdf6e6; padding: 3px; margin: 0; overflow: hidden } #boot i { display: block; height: 100%; width: 2%; border-radius: 6px; background: #cf4a38; transition: width .25s }
+    /* what you see while the game loads: the little fish, afloat at dawn */
+    #boot { position: fixed; inset: 0; z-index: 20; overflow: hidden; background: linear-gradient(#f8dcbc, #f4c39c 46%, #f0a97e 62%); color: #2a3048; font: 700 17px/1.35 'Grandstander Variable', system-ui, sans-serif; text-align: center; transition: opacity .6s } #boot.out { opacity: 0; pointer-events: none }
+    #boot .sun { position: absolute; left: 50%; top: 58%; width: 46vmin; height: 46vmin; margin: -23vmin; border-radius: 50%; background: #ffe9b8; box-shadow: 0 0 0 5vmin #ffe9b84d, 0 0 0 11vmin #ffe9b826 }
+    #boot .sea { position: absolute; left: -10%; width: 120%; height: 60%; background-repeat: repeat-x; background-size: 240px 26px; animation: roll 7s linear infinite } #boot .sea::after { content: ''; position: absolute; inset: 25px 0 0; background: inherit; background-image: none }
+    #boot .s1 { top: 57%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 26'%3E%3Cpath d='M0 13q60-26 120 0t120 0v13H0z' fill='%235b9fc4'/%3E%3C/svg%3E"); animation-duration: 11s } #boot .s1::after { background-color: #5b9fc4 }
+    #boot .s2 { top: 63%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 26'%3E%3Cpath d='M0 13q60-26 120 0t120 0v13H0z' fill='%233f86b4'/%3E%3C/svg%3E"); animation-direction: reverse } #boot .s2::after { background-color: #3f86b4 }
+    #boot .s3 { top: 71%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 26'%3E%3Cpath d='M0 13q60-26 120 0t120 0v13H0z' fill='%23295f94'/%3E%3C/svg%3E"); animation-duration: 5.5s } #boot .s3::after { background-color: #295f94 }
+    #boot svg { position: absolute; left: 50%; top: 52%; width: 25vmin; height: auto; margin-left: -12.5vmin; filter: drop-shadow(0 6px 6px #3a2c4a40); animation: bob 2.6s ease-in-out infinite }
+    #boot h1 { position: absolute; left: 0; right: 0; top: 9%; margin: 0; font-size: clamp(46px, 13vmin, 104px); line-height: 1; font-weight: 900; letter-spacing: -.045em; color: #fdf6e6; text-shadow: 0 2px 0 #dccba9, 0 5px 9px #3a2c4a59 }
+    #boot .low { position: absolute; left: 0; right: 0; bottom: max(5%, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 20px } #boot .meter { width: min(300px, 62vw); height: 16px; border-radius: 9px; background: #fdf6e6; padding: 3px; margin: 0; max-width: none; overflow: hidden } #boot i { display: block; height: 100%; width: 4%; border-radius: 6px; background: #cf4a38; transition: width .25s }
+    #boot .tips { position: relative; width: 100%; height: 2.7em; color: #fdf6e6 } #boot .tips span { position: absolute; inset: 0; opacity: 0; animation: tell 16s infinite } #boot .tips span:nth-child(2) { animation-delay: 4s } #boot .tips span:nth-child(3) { animation-delay: 8s } #boot .tips span:nth-child(4) { animation-delay: 12s }
+    #boot .btn { position: absolute; left: 50%; bottom: 26%; transform: translateX(-50%); font: inherit }
+    @keyframes roll { to { background-position-x: 240px } } @keyframes bob { 50% { transform: translateY(1.6vmin) rotate(-4deg) } } @keyframes tell { 1%, 23% { opacity: 1 } 26%, 100% { opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) { #boot .sea, #boot svg { animation: none } }
   </style>
 </head>
 <body>
-  <canvas id="c" tabindex="-1" aria-label="Small Fry game view"></canvas>
+  <canvas id="c" tabindex="-1" aria-label="Moonjaw game view"></canvas>
   <div id="ui"></div>
-  <div id="boot"><svg viewBox="0 0 32 32" role="img" aria-label="Small Fry"><circle cx="16" cy="16" r="15" fill="#295f94"/><path d="M3.5 21q6-4 12.500 0t12.700-.6A15 15 0 0 1 3.500 21z" fill="#3f86b4"/><path d="M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z" fill="#ffd166"/><circle cx="11" cy="15.200" r="1.100" fill="#2a3048"/></svg><div class="meter" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+  <div id="boot"><h1>Moonjaw</h1><div class="sun"></div><div class="sea s1"></div><svg viewBox="5 9 24 14" aria-hidden="true"><path d="M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z" fill="#ffd166"/><circle cx="11" cy="15.200" r="1.100" fill="#2a3048"/></svg><div class="sea s2"></div><div class="sea s3"></div>
+    <div class="low"><div class="tips" aria-hidden="true"><span>When a fish runs, let go. When it rests, reel.</span><span>No bait, no bite. Worms live in any soft ground.</span><span>Some fish only come up at dawn, at night or in a storm.</span><span>Red flags in the water mean: something lives here that bites back.</span></div><div class="meter" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

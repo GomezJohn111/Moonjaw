@@ -33,8 +33,8 @@ export async function player(look) {
     Object.assign(p, { body: b.body, chest: b.chest, head: b.head, eyes: b.eyes, arms, elbows, legs: [b.legL, b.legR], knees: [b.kneeL, b.kneeR], hand }); p.hold = null; p.take(held || 'rod'); p.turned = null; p.form(p.shape || '')
   }
   p.take = (id) => { // put something in the right hand
-    if (p.hold === id) return; p.hold = id; p.hand.clear(); p.tip = p.flex = null; let [name, long] = ITEMS[id] || []; if (id === 'rod') name = RODS[p.look?.rod || 0].model; if (!name) return
-    const m = one(name), k = (long || parts[name].box.max.y) / parts[name].box.max.y / SCALE; m.scale.setScalar(k); p.hand.add(m); p.tip = G(...tipOf(name).map((v) => v * k), p.hand); p.flex = null
+    if (p.hold === id) return; p.hold = id; p.hand.clear(); p.tip = p.flex = null; let [name, long] = ITEMS[id] || []; if (id === 'rod') name = RODS[p.look?.rod || 0].model; if (!name) return; const tint = id === 'rod' && RODS[p.look?.rod || 0].tint
+    const m = one(name, tint ? { 0: tint, 1: tint, 2: tint, 3: tint, 4: tint } : undefined), k = (long || parts[name].box.max.y) / parts[name].box.max.y / SCALE; m.scale.setScalar(k); p.hand.add(m); p.tip = G(...tipOf(name).map((v) => v * k), p.hand); p.flex = null
     if (id === 'rod') { const H = parts[name].box.max.y, u = { uFlex: { value: new THREE.Vector4(0, 0, H, 0) } }; m.material = own(m.material, u, { FLEX: 1 }); p.flex = { v: u.uFlex.value, at: p.tip.position.clone(), H: H * k } }
   }
   // Dev Mode shapes: wings, a halo, bodies made of gold or stars
@@ -225,7 +225,7 @@ export function stand(obj, dir, r, face) { // orient on the sphere, +Z looks alo
 }
 
 // head +Z, back +Y, length of the body about 2 x shape[0] like the size the game expects
-const TINGE = { gold: [2.1, 1.35, 0.3], pale: [2, 1.95, 2.1], ink: [0.13, 0.13, 0.2], glow: [0.8, 1.9, 1.5] }
+const TINGE = { gold: [2.1, 1.35, 0.3], pale: [2, 1.95, 2.1], ink: [0.13, 0.13, 0.2], glow: [0.8, 1.9, 1.5], moon: [1.3, 1.6, 2.4] }
 export function tinge(m, mut) { // colour a fish that came out different. More than 1 makes it brighter than it was
   const P = m.geometry.attributes.position, n = P.count, t = new Float32Array(n * 3), c = TINGE[mut], k = new THREE.Color(); if (!c && mut !== 'rainbow') return m; m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox, long = b.max.x - b.min.x > b.max.z - b.min.z
   for (let i = 0; i < n; i++) { if (c) t.set(c, i * 3); else { const u = long ? (P.getX(i) - b.min.x) / (b.max.x - b.min.x) : (P.getZ(i) - b.min.z) / (b.max.z - b.min.z); k.setHSL(u * 0.92, 0.9, 0.62); t.set([k.r * 2, k.g * 2, k.b * 2], i * 3) } }

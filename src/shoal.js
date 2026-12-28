@@ -8,12 +8,13 @@ import { dye, mats, parts } from './assets.js'
 import { model, murk, own } from './render.js'
 import { stand } from './actors.js'
 import { fishable, height, specialAt, watersAt } from './world.js'
+import { splash } from './splash.js'
 
 const geos = {}, skins = {}
 function body(f) { // one metre long, head towards +z, with the tail marked for the swimming bend
   if (geos[f.id]) return geos[f.id]; const p = parts[f.id], b = p.box, L = b.max.x - b.min.x, g = p.geo.clone()
   g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeScale(1 / L, 1 / L, 1 / L)).multiply(new THREE.Matrix4().makeTranslation(-(b.max.x + b.min.x) / 2, -(b.max.y + b.min.y) / 2, -(b.max.z + b.min.z) / 2)))
-  const q = g.attributes.position, n = q.count, fx = new Float32Array(n * 2); for (let i = 0; i < n; i++) fx[i * 2 + 1] = clamp(0.5 - q.getZ(i)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); if (p.hue) dye(g, p.hue); g.deleteAttribute('color'); return (geos[f.id] = g)
+  const q = g.attributes.position, n = q.count, fx = new Float32Array(n * 2); for (let i = 0; i < n; i++) { fx[i * 2 + 1] = clamp(0.5 - q.getZ(i)); fx[i * 2] = p.cls[i] === 5 ? 1 : 0 } g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); if (p.hue) dye(g, p.hue); g.deleteAttribute('color'); return (geos[f.id] = g)
 }
 const skin = (s) => (skins[s] ??= model(mats[s].uniforms.tMap.value, mats[s].uniforms.tNrm.value, { double: true, soft: 0.2, swim: 7 }))
 const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); for (const [n, k] of [['aTint', 3], ['aFx', 2]]) flat.setAttribute(n, new THREE.BufferAttribute(new Float32Array(4 * k), k))
@@ -35,7 +36,7 @@ export const looks = (f, cm) => clamp(0.34 + cm / 105, 0.42, f.at === 'open' || 
 export const shoal = []
 export const near = (d, m) => shoal.some((s) => s.dir && angle(s.dir, d) * R < m)
 export function fillShoal(n = 26) { for (let i = 0; i < n; i++) shoal.push(swimmer()) }
-export function hideShoal() { for (const s of shoal) s.show(false) }
+export function hideShoal() { for (const s of [...shoal, ...mad]) s.show(false) }
 function choose(d) { const at = watersAt(d).id, s = specialAt(d)?.id, l = FISH.filter((f) => (f.at === at || f.at === s) && !f.legend && bitesNow(f, d)); let k = Math.random() * l.reduce((a, f) => a + RARITY[f.rare].w, 0); for (const f of l) if ((k -= RARITY[f.rare].w) <= 0) return f; return l[0] }
 export function updateShoal(dt, light, reach = 40) {
   for (let i = 0; i < shoal.length; i++) {
@@ -54,3 +55,22 @@ export function updateShoal(dt, light, reach = 40) {
     s.place(light); s.beat(dt, s.run ? 3.2 : 0.75 + s.v * 0.8 + Math.max(0, Math.sin(s.t * 0.9 + i * 2)) * 0.5)
   }
 }
+// a feeding frenzy: a crowd of fish going round and round just under the surface, leaping out of the water one after another. c: where, or null when it is over
+const mad = []; let pond = null
+export function frenzy(dt, light, c) {
+  if (!c && !mad.some((s) => s.g.visible)) return; if (!mad.length) for (let i = 0; i < 16; i++) mad.push(Object.assign(swimmer(), { a: i * 2.4, r: 0.9 + (i % 5) * 0.95, turn: i % 4 ? 1 : -1 }))
+  if (c && c !== pond) { // a new place: two or three kinds that live there, the rarer the better
+    pond = c; const at = watersAt(c).id, l = FISH.filter((f) => f.at === at && !f.legend && bitesNow(f, c)).sort((a, b) => b.rare - a.rare || Math.random() - 0.5), kinds = [l[0], l[1], l[l.length - 1]].filter(Boolean)
+    for (const [i, s] of mad.entries()) { const f = kinds[i % 5 ? i % 2 ? 1 : 2 : 0] || kinds[0]; s.dir = null; s.show(false); if (!f) continue; s.be(f, clamp(looks(f, lerp(f.cm[0], f.cm[1], 0.35 + Math.random() * 0.4)), 0.6, 1.25)); s.dir = c; s.h = -1.6; s.deep = 0.3 + Math.random() * 0.5; s.v = 1.5 + Math.random() * 1.1; s.leap = -1; s.rest = 0.6 + i * 0.35 }
+  }
+  for (const s of mad) {
+    if (!s.dir || (!c && s.h < -1.4)) { s.show(false); continue } let r = s.r; for (let k = 0; k < 3; k++) { s.dir = offset(pond, Math.cos(s.a) * r, Math.sin(s.a) * r); if (height(s.dir) < -0.7) break; r *= 0.55 } // keep off the shore
+    const v = s.leap >= 0 ? 3.4 : s.v; s.a += s.turn * v * dt / Math.max(r, 0.8); const on = offset(pond, Math.cos(s.a + s.turn * 0.12) * r, Math.sin(s.a + s.turn * 0.12) * r); s.face.copy(on).sub(s.dir); s.face.addScaledVector(s.dir, -s.face.dot(s.dir)).normalize(); const old = s.h
+    if (s.leap >= 0) { const was = s.leap; s.leap += dt / 0.95; const k = s.leap; s.h = lerp(-0.45, 0.35 + s.high, 4 * k * (1 - k)); if ((was < 0.14 && k >= 0.14) || (was < 0.86 && k >= 0.86)) splash(s.dir, 10, 1.1); if (k >= 1) { s.leap = -1; s.rest = 1.2 + Math.random() * 2.6 } } else { s.h = lerp(s.h, c ? Math.max(-s.deep, height(s.dir) + 0.3) : -1.7, 1 - Math.exp(-2.4 * dt)); if (c && (s.rest -= dt) < 0) { s.leap = 0; s.high = 0.5 + Math.random() * 0.8 } }
+    s.g.visible = true; s.tilt = lerp(s.tilt, clamp(-Math.atan2((s.h - old) / Math.max(dt, 0.001), v), -1.1, 1.1), 1 - Math.exp(-16 * dt)); s.place(light); s.beat(dt, 2.6)
+  }
+  if (!c && !mad.some((s) => s.g.visible)) pond = null
+}
+// where the crowd gathers when the whole island goes mad: open water close to you
+let spot = null
+export function wild() { if (spot && angle(spot, P.dir) * R < 26) return spot; for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, m = 6 + Math.random() * 11, d = offset(P.dir, Math.cos(a) * m, Math.sin(a) * m); if (height(d) < -1.1 && fishable(d)) return (spot = d) } return (spot = null) }

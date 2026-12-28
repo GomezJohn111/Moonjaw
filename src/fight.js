@@ -2,7 +2,7 @@
 import { wayOf } from './data.js'
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k
-export const PULL = [0.14, 0.34, 0.52, 0.7, 0.86, 0.92] // how hard each rarity fights
+export const PULL = [0.15, 0.37, 0.56, 0.75, 0.92, 0.98] // how hard each rarity fights
 export const JUMP = 0.95, PERFECT = 0.3 // seconds a jump lasts; how soon you must let go for a perfect one
 // gear: { line, rod, power }. way: how this kind fights (data.js)
 export const startFight = (f, o = {}) => ({ f, way: o.way || wayOf(f.id), p: clamp(PULL[f.rare] + (o.size || 0) * 0.1), dist: o.perfect ? 0.84 : 1, tension: 0.4, run: false, next: 1.3 + Math.random(), since: 0, slack: 0, time: 0, hot: !!o.hot, leap: 0, leaps: 0, lat: 0, dir: Math.random() < 0.5 ? 1 : -1, weed: Math.random() < 0.5 ? 1 : -1, wrap: 0, stuck: 0, tired: 0, bonus: 1, perf: 0, ...o })
@@ -10,10 +10,11 @@ export const startFight = (f, o = {}) => ({ f, way: o.way || wayOf(f.id), p: cla
 export function fightStep(F, dt, hand, gear) {
   const out = [], p = F.p, { hold } = hand, tough = (1 - gear.line * 0.14) / (1 + gear.power * 0.035), quick = (1 + gear.rod * 0.12) * (1 + gear.power * 0.03), tire = Math.max(0.4, 1 - F.time / 45) // long fights wear the fish out
   F.time += dt; F.tired = Math.max(0, F.tired - dt); if (!F.stuck && !(F.tired && !F.run)) F.next -= dt
+  if (!F.last && p > 0.5 && F.dist < 0.24 && !F.run && !F.stuck && !F.wrap && !F.haul) { F.last = true; F.next = 0; F.tired = 0; F.rush = 1 } // strong ones give it everything once more when they see the shore
   if (F.next <= 0) {
     F.run = !F.run; F.since = 0; F.next = F.run ? (0.7 + p * 1.1 + Math.random() * 0.5) * tire : (1.3 + (1 - p) * 1.5 + Math.random()) * (F.hot ? 0.72 : 1)
-    if (F.run) {
-      out.push('run'); if (Math.random() < 0.6) F.dir = -F.dir; const leaper = F.way === 'leap'
+    if (F.rush === 1 && F.run) { F.rush = 2; F.next = 1 + p * 1.1; F.dir = -F.dir; out.push('run', 'last') } else if (F.run) {
+      F.rush = 0; out.push('run'); if (Math.random() < 0.6) F.dir = -F.dir; const leaper = F.way === 'leap'
       if (F.way === 'dive' && F.time > 2 && Math.random() < 0.62) { F.stuck = 4; F.held = 0; F.run = false; F.next = 1.2; out.push('dive') }
       else if (Math.random() < (leaper ? 0.85 : F.way === 'run' ? 0.3 + p * 0.25 : 0.12) + (F.hot ? 0.1 : 0)) { F.leaps = leaper ? 1 + Math.floor(Math.random() * (1.4 + p * 2)) : 0; jump(F, hold, out) }
     }
@@ -32,7 +33,7 @@ export function fightStep(F, dt, hand, gear) {
   if (F.stuck) { F.held += dt; F.stuck -= hand.taps; if (hand.taps) out.push('tug'); if (F.stuck <= 0 || F.held > 6) { F.dist -= F.held < 2.6 ? 0.1 : 0.03; F.stuck = 0; F.tired = F.held < 2.6 ? 1.6 : 0.6; F.run = false; F.next = 1.2; out.push('loose') } }
   const held = F.wrap || F.stuck, rub = F.edge && !held ? (F.edge === 'rock' ? 0.34 : 0.22) * clamp(p * 1.6) : 0
   if (hold) { F.tension += ((held ? (F.stuck ? 0.13 : 0.4) : lerp(0.17 + p * 0.13, (0.62 + p * 0.75) * (F.leap > 0 ? 0.8 : 1), surge)) + rub * 0.7) * tough * (F.hot ? 1.12 : 1) * dt; if (!held) F.dist -= (F.run ? 0.03 : (0.25 - p * 0.13) * (F.tired ? 1.35 : 1)) * quick * (F.hot ? 0.8 : 1) * dt }
-  else { F.tension -= (F.run ? 0.16 : F.stuck ? 0.24 : 0.5) * dt; F.dist += held ? 0 : (F.run ? (0.05 + p * 0.05) * tire : 0.012) * dt }
+  else { F.tension -= (F.run ? 0.16 : F.stuck ? 0.24 : 0.5) * dt; F.dist += held ? 0 : (F.run ? (0.05 + p * 0.05 + (F.rush ? 0.05 : 0)) * tire : 0.012) * dt }
   F.tension = clamp(F.tension); F.dist = Math.min(1.15, F.dist); F.slack = F.tension < 0.03 && !held && !F.run ? F.slack + dt : 0
   if (F.tension >= 1) F.end = 'snap'; else if (F.slack > 1.7) F.end = 'slack'; else if (F.dist <= 0) F.end = 'land'; return out
 }
@@ -44,6 +45,7 @@ export function advice(F, hold, touch) {
   if (F.stuck) return `Stuck to the bottom! ${touch ? 'Tap Reel' : 'Tap'} quickly`
   if (F.wrap) return hold ? 'Caught in the weeds! Let go' : `Caught in the weeds! Steer ${F.weed > 0 ? 'left' : 'right'}`
   if (F.edge) return `${F.edge === 'weed' ? 'Weeds' : 'Rocks'}! Steer ${F.lat > 0 ? 'left' : 'right'}`
+  if (F.run && F.rush) return hold ? 'Its last big run! Let go!' : 'Its last big run. Wait for it'
   if (F.run) return hold ? 'It is running, let go!' : 'It is running, wait'
   return F.slack > 0.35 ? 'Line is slack, reel!' : F.tired ? 'It is tired, reel!' : touch ? 'Hold Reel' : 'Hold to reel'
 }

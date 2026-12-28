@@ -4,6 +4,7 @@ import { G, P, at, cam, me, persist, save } from './core.js'
 import { V, clamp } from './geo.js'
 import { net } from './net.js'
 import { sfx } from './audio.js'
+import { posing, rude } from './words.js'
 
 // y: how high on your body the label hangs, side: left or right of you; lists: things to pick from, cols: colours. Keep each side in order from top to bottom
 const upright = () => innerWidth <= 760 && innerHeight > innerWidth, short = () => !upright() && (innerHeight <= 520 || innerWidth <= 960) // short: a phone on its side or a small window, where the choices stay on the right and you stand to the left of them
@@ -26,7 +27,7 @@ export function openStyle(close) {
   done = close; before = JSON.stringify(save.look); note = ''; el = document.createElement('div'); el.id = 'style'
   el.innerHTML = `<div class="top"><label>Your name<input maxlength="16" autocomplete="off" spellcheck="false"></label><button class="btn plain" id="rnd">Surprise me</button><button class="btn" id="styled">Done</button></div>${PARTS.map((p) => `<button class="part ${p.side < 0 ? 'l' : 'r'}" data-p="${p.id}">${p.name}</button>`).join('')}<div class="opts" role="group" aria-label="Choices"></div>`
   document.getElementById('ui').append(el); opts = el.querySelector('.opts'); const inp = el.querySelector('input'); inp.value = save.name
-  inp.onchange = () => { save.name = inp.value.replace(/\s+/g, ' ').trim() || save.name; inp.value = save.name; send() }; inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') inp.blur() }
+  inp.onchange = () => { const n = inp.value.replace(/\s+/g, ' ').trim(); if (rude(n) || posing(n)) ui.toast('Please pick another name', 3200); else save.name = n || save.name; inp.value = save.name; send() }; inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') inp.blur() }
   el.querySelector('#styled').onclick = closeStyle; el.querySelector('#rnd').onclick = random; el.querySelectorAll('.part').forEach((b) => (b.onclick = () => { sfx.ui(); pick(b.dataset.p) })); pick(active)
 }
 export function closeStyle() { if (!el) return; el.querySelector('input').blur(); el.remove(); el = null; sfx.ui(); send(true); done?.() }

@@ -6,7 +6,7 @@ import { DANGERS, FOES } from './data.js'
 import { fx, mats, one, paint, parts } from './assets.js'
 import { floatAt, haul } from './adrift.js'
 import { wounded } from './foe.js'
-import { gum, lurk, own, plain, scaly } from './render.js'
+import { lurk, own, plain, scaly } from './render.js'
 import { height } from './world.js'
 import { stand } from './actors.js'
 import { bubbles, ring, splash } from './splash.js'
@@ -29,23 +29,8 @@ const foam = (d, n, w, v = 3) => { for (let i = 0; i < n * 1.6; i++) puff(at(off
 const ram = (k, from) => { const b = P.boat; if (!b) return; b.bob += k * 3; b.v *= 1 - 0.6 * k; b.shove = flat(b.dir.clone().sub(from), b.dir).multiplyScalar(5 * k); jolt(0.35 * k); sfx.thud() } // the boat is knocked aside
 // a shark is two models: the body, and the lower jaw that swings down from it
 export function sharkBody(s) { const g = body('shark2', s), j = one('sharkjaw'); g.m.add(j); const k = limber({}, j, 'sharkjaw'); j.material.uniforms.uBend.value = g.bend; g.open = (v) => { g.jaw.z = v * 0.34; k.hinge.value = 0.0001 + v * 0.72 }; g.jawm = j; return g }
-// The serpent's mouth: the lower jaw is a loose piece of the model. It gets a hinge, and behind it a dark throat, a tongue and teeth from below
-let chop = null
-function mouthParts() {
-  if (chop) return chop; const p = parts.serpent, P3 = p.geo.attributes.position, I = p.geo.index, n = P3.count, key = new Map(), up = Int32Array.from({ length: n }, (_, i) => i), f = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x }
-  for (let i = 0; i < n; i++) { const k = `${P3.getX(i).toFixed(3)},${P3.getY(i).toFixed(3)},${P3.getZ(i).toFixed(3)}`; if (key.has(k)) up[f(i)] = f(key.get(k)); else key.set(k, i) } for (let i = 0; i < I.count; i += 3) { const a = f(I.getX(i)); up[f(I.getX(i + 1))] = a; up[f(I.getX(i + 2))] = f(a) }
-  const box = new Map(); for (let i = 0; i < n; i++) { const r = f(i), b = box.get(r) || box.set(r, [9, -9, 9, -9, 9]).get(r); b[0] = Math.min(b[0], P3.getX(i)); b[1] = Math.max(b[1], P3.getX(i)); b[2] = Math.min(b[2], P3.getY(i)); b[3] = Math.max(b[3], P3.getY(i)); b[4] = Math.min(b[4], P3.getZ(i)) }
-  const low = (i) => { const b = box.get(f(i)); return b[1] - b[0] > 0.4 && b[3] < 2.8 && b[4] > 0.5 }, head = [], jaw = []; for (let i = 0; i < I.count; i += 3) (low(I.getX(i)) ? jaw : head).push(I.getX(i), I.getX(i + 1), I.getX(i + 2)); return (chop = { head, jaw })
-}
-const bits = (list) => { const B = new Builder(); for (const q of list) B.add(...q); return B.build() }
-let gumG, toothG; function serpentHead(s) {
-  const c = mouthParts(), g = body('serpent', s), j = one('serpent'); g.m.geometry.setIndex(c.head); j.geometry.setIndex(c.jaw); g.m.add(j); const k = limber({}, j, 'serpentjaw'); j.material.uniforms.uBend.value = g.bend
-  const red = 0x5a1220, deep = 0x24060c, pink = 0xd8687a, bone = 0xf6eedc; gumG ??= bits([['ball', red, T(0, 2.705, 1.02, 0.02, 0, 0, 0.215, 0.045, 0.5)], ['ball', deep, T(0, 2.7, 0.74, 0, 0, 0, 0.19, 0.085, 0.26)]])
-  toothG ??= bits([['ball', red, T(0, 2.63, 0.66, 0, 0, 0, 0.2, 0.09, 0.2)], ['ball', red, T(0, 2.655, 1.03, 0, 0, 0, 0.238, 0.075, 0.5)], ['ball', pink, T(0, 2.715, 1.02, 0.05, 0, 0, 0.09, 0.035, 0.4)], ...[-1, 1].flatMap((e) => [0.92, 1.05, 1.18, 1.3].map((z, i) => ['cone', bone, T(e * (0.215 - i * 0.022 - (i > 2 ? 0.03 : 0)), 2.755, z, 0, 0, 0, 0.032, 0.14 + (i === 2 ? 0.05 : 0), 0.032)])), ['cone', bone, T(0.07, 2.76, 1.43, 0, 0, 0, 0.034, 0.18, 0.034)], ['cone', bone, T(-0.07, 2.76, 1.43, 0, 0, 0, 0.034, 0.18, 0.034)]])
-  const flesh = (geo, of) => { const m = new THREE.Mesh(geo, own(gum, { uBend: of.uBend, uJaw: of.uJaw, uHinge: of.uHinge }, { BEND: 1 })); m.frustumCulled = false; g.m.add(m); return m }
-  const a = flesh(gumG, { ...g.m.material.uniforms }), b = flesh(toothG, { ...j.material.uniforms }); b.material.uniforms.uBend.value = g.bend; b.material.uniforms.uHinge = k.hinge; g.flesh = [a, b]
-  g.open = (v) => { g.jaw.z = v * 0.3; k.hinge.value = 0.0001 + v * 0.66 }; g.jawm = j; return g
-}
+// the serpent's head is built the same way
+function serpentHead(s) { const g = body('serpent', s), j = one('serpentjaw'); g.m.add(j); const k = limber({}, j, 'serpentjaw'); j.material.uniforms.uBend.value = g.bend; g.open = (v) => { g.jaw.z = v * 0.3; k.hinge.value = 0.0001 + v * 0.66 }; g.jawm = j; return g }
 let flagG; function flags(z) {
   flagG ??= new Builder().add('cyl', 0x3a3440, T(0, 1.75, 0, 0, 0, 0, 0.03, 1.1, 0.03)).add('box', 0xd8392a, T(0.36, 2.05, 0, 0, 0, 0, 0.66, 0.42, 0.03), { sway: 0.6 }).build(); const n = Math.round(z.r / 3)
   return Array.from({ length: n }, (_, i) => { const a = i / n * 6.283, d = offset(z.d, Math.cos(a) * z.r, Math.sin(a) * z.r); if (height(d) > -1) return null; const g = body('buoy', 1.15); g.add(new THREE.Mesh(flagG, plain)); const q = floatAt(g, d, { o: i * 1.3, r: 0.55, tall: 2 }); q.g0 = g; return q }).filter(Boolean)
@@ -148,8 +133,8 @@ function bite(L, r, n, words) { splash(L.mark, 50, 2.4); foam(L.mark, 28, 2.6, 6
 const LONG = 30, HOPS = 54, GAP = 0.62, PATH = 130, STEP = 0.3, CR = 84, CS = 14, SPINES = 36, NECK = [-1.4 * 1.85, -0.9 * 1.85]
 const girth = (u) => (0.86 + 0.21 * Math.min(1, u * 80) - 0.09 * smooth01((u - 0.05) / 0.08) + 0.05 * Math.sin(Math.min(1, u * 3.2) * Math.PI)) * (u < 0.35 ? 1 : lerp(1, 0.1, ((u - 0.35) / 0.65) ** 1.25))
 function snake() {
-  const g = new THREE.BufferGeometry(), N = CR * CS + (SPINES + 2) * 9, li = [], tint = new Float32Array(N * 3), fx = new Float32Array(N * 2), uv = new Float32Array(N * 2), hex = (h) => [h >> 16, (h >> 8) & 255, h & 255].map((q) => q / 255), back = hex(0x2f7a6c), side = hex(0x58b090), belly = hex(0xe8dc9c), fin = hex(0xd8743c)
-  for (let i = 0; i < CR; i++) for (let j = 0; j < CS; j++) { const o = i * CS + j, up = Math.cos(j / CS * 6.283), k = smooth01((up + 0.15) / 0.75), b0 = smooth01((-up - 0.25) / 0.4), s = i / (CR - 1) * LONG, b = b0 * smooth01((s - 2.4) / 3); for (let c = 0; c < 3; c++) tint[o * 3 + c] = lerp(lerp(side[c], back[c], k), belly[c], b); uv[o * 2] = Math.abs(j / CS * 2 - 1) * 13; uv[o * 2 + 1] = s * 4.6; if (i < CR - 1) { const p = i * CS + (j + 1) % CS; li.push(o, p, o + CS, p, p + CS, o + CS) } }
+  const g = new THREE.BufferGeometry(), N = CR * CS + (SPINES + 2) * 9, li = [], tint = new Float32Array(N * 3), fx = new Float32Array(N * 2), uv = new Float32Array(N * 2), hex = (h) => [h >> 16, (h >> 8) & 255, h & 255].map((q) => q / 255), back = hex(0x17505f), side = hex(0x2f9a94), belly = hex(0xf8e6b0), fin = hex(0xf2684e)
+  for (let i = 0; i < CR; i++) for (let j = 0; j < CS; j++) { const o = i * CS + j, up = Math.cos(j / CS * 6.283), k = smooth01((up - 0.02) / 0.35), b = smooth01((-up - 0.3) / 0.3), s = i / (CR - 1) * LONG; for (let c = 0; c < 3; c++) tint[o * 3 + c] = lerp(lerp(side[c], back[c], k), belly[c], b); uv[o * 2] = Math.abs(j / CS * 2 - 1) * 13; uv[o * 2 + 1] = s * 4.6; if (i < CR - 1) { const p = i * CS + (j + 1) % CS; li.push(o, p, o + CS, p, p + CS, o + CS) } }
   for (let o = CR * CS; o < N; o++) { tint.set(fin, o * 3); fx[o * 2] = 0.4; li.push(o) } // 0.4: a fin, no scales on it
   for (const [n, a, k] of [['position', new Float32Array(N * 3), 3], ['normal', new Float32Array(N * 3), 3], ['aTint', tint, 3], ['aFx', fx, 2], ['uv', uv, 2]]) g.setAttribute(n, new THREE.BufferAttribute(a, k)); g.setIndex(li); const m = new THREE.Mesh(g, scaly); m.frustumCulled = false; scene.add(m); return m
 }
@@ -172,7 +157,7 @@ function coils(L, here, tip, dt) {
   for (let i = 0; i < CR; i++) { const o = ring3[i]; o.t.copy(ring3[Math.max(0, i - 1)].p).sub(ring3[Math.min(CR - 1, i + 1)].p).normalize(); if (first || !i) o.k.copy(o.s); A.copy(o.k).addScaledVector(o.t, -o.k.dot(o.t)); if (A.length() < 0.05) A.copy(ring3[i - 1].s).addScaledVector(o.t, -ring3[i - 1].s.dot(o.t)); A.normalize(); if (i) { C.crossVectors(o.t, A); const pull = o.s.dot(C) + 1.5 * ring3[i - 1].s.dot(C), over = o.s.dot(A) < -0.2 ? Math.sign(pull) || 1 : 0; A.addScaledVector(C, clamp(pull * 5 + over * 4, -8, 8) * dt).normalize() } o.s.copy(A); o.k.copy(A); o.n.crossVectors(o.t, o.s) } // each part keeps its own back up and rolls over gently when it has to, so the fins never flick
   const G3 = L.body.geometry.attributes, pos = G3.position, nor = G3.normal; for (let i = 0; i < CR; i++) { const o = ring3[i], r = girth(i / (CR - 1)); for (let j = 0; j < CS; j++) { const t = j / CS * 6.283, x = Math.sin(t), y = Math.cos(t), k = i * CS + j; A.set(0, 0, 0).addScaledVector(o.s, x).addScaledVector(o.n, y); nor.setXYZ(k, A.x, A.y, A.z); pos.setXYZ(k, o.p.x + A.x * r, o.p.y + A.y * r, o.p.z + A.z * r) } }
   let k = CR * CS; const tri = (a, b, c, s) => { for (const q of [a, b, c]) { pos.setXYZ(k, q.x, q.y, q.z); nor.setXYZ(k++, s.x, s.y, s.z) } }, wedge = (o, r, fore, aft, high, rake, w, up = 1) => { const a = o.p.clone().addScaledVector(o.n, r * 0.9 * up).addScaledVector(o.t, fore), l = o.p.clone().addScaledVector(o.n, r * 0.86 * up).addScaledVector(o.t, -aft), e = l.clone().addScaledVector(o.s, w), i = l.addScaledVector(o.s, -w), t = o.p.clone().addScaledVector(o.n, (r + high) * up).addScaledVector(o.t, -rake), S = o.s.clone().multiplyScalar(-1); tri(a, e, t, o.s); tri(i, a, t, S); tri(e, i, t, o.t) }
-  for (let i = 0; i < SPINES; i++) { const u = 0.03 + i / SPINES * 0.93, o = ring3[Math.round(u * (CR - 1))], q = girth(u); wedge(o, q, 0.3 * q + 0.05, 0.3 * q, 0.62 * q + 0.08, 0.36 * q, 0.07 * q) } const e = ring3[CR - 2]; wedge(e, 0.1, 0.7, 0.35, 1.15, 1.25, 0.05); wedge(e, 0.1, 0.6, 0.35, 0.85, 1.1, 0.05, -1) // a fin at the very end
+  for (let i = 0; i < SPINES; i++) { const u = 0.03 + i / SPINES * 0.93, o = ring3[Math.round(u * (CR - 1))], q = girth(u); wedge(o, q, 0.42, 0.42, 0.55 * q + 0.1, 0.3, 0.05 * q) } const e = ring3[CR - 2]; wedge(e, 0.1, 0.7, 0.35, 1.15, 1.25, 0.05); wedge(e, 0.1, 0.6, 0.35, 0.85, 1.1, 0.05, -1) // a fin at the very end
   pos.needsUpdate = nor.needsUpdate = true
   for (let i = 8; i < CR - 1; i++) { const h = ring3[i].p.length() - R, h2 = ring3[i + 1].p.length() - R; if (h * h2 < 0 && Math.random() < dt * 9) { C.copy(ring3[i].p).normalize(); ring(C, 0.55); if (Math.abs(L.v) > 3 || L.act) foam(C, 1, 1.2, 1.8) } if (inWater() && Math.abs(h - P.h - 0.7) < 1.6) { A.copy(P.dir).multiplyScalar(R + P.h + 0.7).sub(ring3[i].p); const l = A.length(), q = girth(i / (CR - 1)) + 0.45; if (l < q) P.vel.addScaledVector(flat(A, P.dir), (q - l) * 14 * dt * 6) } } // it pushes you aside
 }
@@ -197,8 +182,8 @@ function trim(geo) {
 // the long part of each arm, from the body up into the light
 const RI = 14, SI = 9
 function trunks(n) {
-  const g = new THREE.BufferGeometry(), N = n * RI * SI, li = [], tint = new Float32Array(N * 3), a = [0.40, 0.11, 0.21], b = [0.56, 0.20, 0.28]
-  for (let k = 0; k < n; k++) for (let i = 0; i < RI; i++) for (let j = 0; j < SI; j++) { const o = (k * RI + i) * SI + j, u = 0.5 + 0.5 * Math.cos(j / SI * 6.283), w = smooth01((i / (RI - 1) - 0.45) / 0.42); for (let c = 0; c < 3; c++) tint[o * 3 + c] = lerp(lerp(a[c], b[c], u * u), [0.79, 0.50, 0.47][c], w); if (i < RI - 1) { const p = (k * RI + i) * SI + (j + 1) % SI; li.push(o, p, o + SI, p, p + SI, o + SI) } }
+  const g = new THREE.BufferGeometry(), N = n * RI * SI, li = [], tint = new Float32Array(N * 3), a = [0.17, 0.10, 0.29], b = [0.36, 0.21, 0.53]
+  for (let k = 0; k < n; k++) for (let i = 0; i < RI; i++) for (let j = 0; j < SI; j++) { const o = (k * RI + i) * SI + j, u = 0.5 + 0.5 * Math.cos(j / SI * 6.283), w = smooth01((i / (RI - 1) - 0.45) / 0.42); for (let c = 0; c < 3; c++) tint[o * 3 + c] = lerp(lerp(a[c], b[c], u * u), [0.30, 0.17, 0.45][c], w); if (i < RI - 1) { const p = (k * RI + i) * SI + (j + 1) % SI; li.push(o, p, o + SI, p, p + SI, o + SI) } }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('aFx', new THREE.BufferAttribute(new Float32Array(N * 2), 2)); g.setIndex(li); const m = new THREE.Mesh(g, plain); m.frustumCulled = false; return m
 }
 function reach(L) {

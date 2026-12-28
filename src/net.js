@@ -1,11 +1,12 @@
 // Talks to the shared world. If there is no server to reach, a private copy of the same world runs right here, so everything still works alone.
 import { Room } from '../server/room.js'
 
-export const net = { kicked: false, id: 0, online: false, on: {}, players: 0, skew: 0, name: '', send() {}, now: () => local() }
+// solo: you chose to play on your own, so nobody is called up. kicked: 'kick', 'banned' or 'full' when the server would not have you
+export const net = { kicked: '', solo: false, id: 0, online: false, on: {}, players: 0, skew: 0, name: '', send() {}, now: () => local() }
 const t0 = performance.now(); let begun = 0
 const local = () => (performance.now() - t0) / 1000 - begun
 export const dawn = () => { begun = (performance.now() - t0) / 1000 } // playing alone, the day starts when you do
-const take = (raw) => { const m = JSON.parse(raw); if (m.t === 'welcome') { net.id = m.id; net.name = m.name; if (net.online) { const skew = m.clock - Date.now() / 1000; net.now = () => Date.now() / 1000 + skew } } net.on[m.t]?.(m) }
+const take = (raw) => { const m = JSON.parse(raw); if (['full', 'banned', 'kick'].includes(m.t)) net.kicked = m.t; if (m.t === 'welcome') { net.id = m.id; net.name = m.name; if (net.online) { const skew = m.clock - Date.now() / 1000; net.now = () => Date.now() / 1000 + skew } } net.on[m.t]?.(m) }
 
 let timer, me, ws
 function alone() {
@@ -22,7 +23,9 @@ const dial = () => new Promise((ok) => {
 })
 function join(s) {
   ws = s; net.online = true; net.room = null; clearInterval(timer); net.send = (m) => { if (s.readyState === 1) s.send(JSON.stringify(m)) }
-  s.onmessage = (e) => take(e.data); s.onerror = null; s.onclose = () => { if (ws !== s) return; ws = null; net.on.lost?.(); alone(); if (!net.kicked) retry(5) }; s.send(JSON.stringify({ t: 'hello', ...me() }))
+  s.onmessage = (e) => take(e.data); s.onerror = null; s.onclose = () => { if (ws !== s) return; ws = null; net.on.lost?.(net.kicked); alone(); if (!net.kicked) retry(5) }; s.send(JSON.stringify({ t: 'hello', ...me() }))
 }
 let again; function retry(n) { clearTimeout(again); if (n > 0) again = setTimeout(async () => { const s = await dial(); if (s) { net.on.back?.(); join(s) } else retry(n - 1) }, 6000) }
-export async function connect(who) { me = who; const s = await dial(); s ? join(s) : alone(); return net.online }
+export async function connect(who, solo) { me = who; net.solo = !!solo; net.kicked = ''; const s = solo ? null : await dial(); if (net.gone) return s?.close(); s ? join(s) : alone(); return net.online }
+// back to the start screen: hang up and stop the private world
+export function hangUp() { clearTimeout(again); clearInterval(timer); const s = ws; ws = null; net.room?.keep(); net.room = null; net.online = false; net.id = 0; net.send = () => {}; net.now = local; s?.close() }

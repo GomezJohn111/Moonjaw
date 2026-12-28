@@ -1,4 +1,4 @@
-# Small Fry
+# Moonjaw
 
 A multiplayer fishing game on a small round planet.
 
@@ -9,11 +9,15 @@ A multiplayer fishing game on a small round planet.
     npm run build    # finished game in dist/
     npm start        # serves dist/ and the shared world together; prints the address for others on your Wi-Fi
 
-**Controls:** WASD walk or swim, Shift run, Space jump, Q dive, move or drag the mouse to look, Ctrl hides the cursor and locks the camera (Ctrl again gives it back), hold E to cast, press E to strike, hold E to reel and let go when the fish runs, X changes the bait, F boats, 1 to 6 what you hold, hold the mouse and let go to shoot, / or Enter chat, hold T to talk, C change your look, I bag, L log, J notice board, N opens and closes the world map, Tab leaderboard, V lock or free the camera, P see through your own eyes, K craft, U skills, R use a power, G wave, M sound, Esc menu. At the telescope: wheel, + and −, or pinch to zoom, A and D to turn.
+**Controls:** WASD walk or swim, Shift run, Space jump, Q dive, move or drag the mouse to look, Ctrl hides the cursor and locks the camera (Ctrl again gives it back), hold E to cast, press E to strike, hold E to reel and let go when the fish runs, X changes the bait, F boats, 1 to 5 what you hold, hold the mouse and let go to shoot, / or Enter chat, C change your look, I bag, L log, J notice board, N opens and closes the world map, Tab leaderboard, V lock or free the camera, P see through your own eyes, K craft, U skills, R use a power, G wave, M sound, Esc menu. At the telescope: wheel, + and −, or pinch to zoom, A and D to turn.
 
 | File | What to change there |
 |---|---|
-| `src/data.js` | Fish, rarity, birds, prices, weapons, boats, people, quests |
+| `src/data.js` | Fish, rarity, birds, prices, weapons, boats, people |
+| `src/story.js` | The story of Old Moonjaw: eight chapters, what people say, what each favour pays and unlocks |
+| `src/hunts.js` | Feeding frenzies and the race for a legendary fish |
+| `src/words.js` | The word filter for chat and names. Add words here |
+| `src/relay.js`, `server/turn.js` | Keeping voice on the relay; passes for it (`docs/VOICE-SETUP.md`) |
 | `src/daily.js` | The neighbours' daily requests and the reward for coming back |
 | `src/treasure.js`, `src/town.js` | Sunken chests; what the town builds, fireworks |
 | `src/forage.js`, `src/stats.js` | Things to pick up, gnomes and the duck; the five skills |
@@ -25,14 +29,14 @@ A multiplayer fishing game on a small round planet.
 | `src/world.js` | Land shape, buildings, plants |
 | `src/rooms.js` | What is inside each house, the lighthouse and its lookout |
 | `src/routine.js`, `src/prints.js`, `src/audio.js` | What the neighbours do all day; footprints; every sound |
-| `src/main.js` | Controls, fishing, camera, quests |
+| `src/main.js` | Controls, fishing, camera, favours |
 | `src/move.js` | Walking, jumping, swimming, diving, strength and breath |
 | `src/weather.js`, `src/shoal.js`, `src/map.js` | Weather, fish in the water, the round map |
 | `src/boats.js`, `src/flock.js`, `src/arms.js`, `src/splash.js` | Boats, birds, weapons, water effects |
 | `src/crowd.js`, `src/net.js`, `src/voice.js` | Other players, the connection, voice chat |
 | `src/wardrobe.js`, `src/ui.js`, `src/style.css` | Changing your look, menus, text, the welcome board |
 | `src/render.js` | Light, shadows, ground, water, sky, colour |
-| `server/room.js` | The rules of the shared world: damage, boats, chat, leaderboard, contests, the town's order, reports |
+| `server/room.js` | The rules of the shared world: damage, boats, chat, leaderboard, contests, the town's order, reports, kicks and bans |
 | `server/node.js`, `server/worker.js` | Running that world on a computer, or on Cloudflare (`wrangler.jsonc`) |
 | `art/*.py`, `public/models/` | The Blender scripts and the models they make |
 
@@ -44,7 +48,13 @@ A multiplayer fishing game on a small round planet.
 
 **Where things are kept:** each player's own save is in their browser. The leaderboard, the town's progress, the bug reports and the hourly counts are in `server/data.json` on the computer that runs the server.
 
-**What is trusted:** the server checks weapon reload times, distance, damage, boats, chat speed and fish sizes. It takes a player's word for where they are and what they caught, so a determined cheat could fake a score. There are no accounts and no word filter in chat; players can mute each other.
+**What is trusted:** the server checks weapon reload times, distance, damage, boats, chat speed and fish sizes. It takes a player's word for where they are and what they caught, so a determined cheat could fake a score. There are no accounts. A ban goes by the player's ID and, for a week, their scrambled internet address, so somebody who clears their browser and waits can come back.
+
+**Keeping it safe:** chat and names go through a word filter on the server. Players can mute and report each other. Reports show on the owner's page under Safety, with buttons to kick (ten minutes) or ban (a day, a week, for good). Nobody is removed by reports alone.
+
+**Solo and Multiplayer:** both use the same character and progress. Solo has computer players in contests, gentler dangers and smaller giants, no race and no visits. Multiplayer has only people in contests, bigger prizes, frenzies anywhere and the race.
+
+**Voice chat** is built but hidden from players. Set `VOICE` to `true` in `src/words.js` to bring it back; it also needs a relay, see `docs/VOICE-SETUP.md`. Text chat does not depend on it.
 
 **Changing the pace:** in `src/data.js`, `FEST` sets how often contests run and what they pay, `TOWN` what the town orders and builds, `COLLECT` what finishing a place earns. `MUTS` sets how often a catch is unusual and what it is worth, `EVENTS` how often things happen, `RECIPES` what can be made. Fish with `when` set to dawn, dusk, storm or snow only bite then.
 
@@ -53,6 +63,8 @@ A multiplayer fishing game on a small round planet.
 **Checks**
 
 - `node test/room.test.mjs` tests the shared-world rules.
+- `node test/words.test.mjs` tests the word filter, `node test/safety.test.mjs` reports, bans, mute and the voice rules.
 - `node test/odds.mjs` shows how hard each rarity is to land.
-- On `http://localhost:5183/?slot=test` (a separate save), run `await import('/test/drive.js')` in the console, then `await follow()`, `await fish()`, `await job('bram')` or `await visit('fen', 0, 12)`.
+- On `http://localhost:5183/?slot=test` (a separate save), run `await import('/test/drive.js')` in the console, then `await follow()`, `await fish()` or `await visit('fen', 0, 12)`.
+- `http://localhost:5183/?slot=robot&solo`: `await import('/test/story.js'); await story()` plays the whole story by itself in about a minute.
 - `http://localhost:5183/test/sheet.html` shows any model or outfit on its own.

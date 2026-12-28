@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { model, own } from './render.js'
 
 const LEAF = { double: true, soft: 0.3, spec: 0.7 }
-const SHEETS = { house: {}, quay: {}, wild: {}, nature: LEAF, land: LEAF, fish: { double: true, soft: 0.2 }, fish2: { double: true, soft: 0.2 }, fish3: { double: true, soft: 0.2 }, prize: { double: true, soft: 0.2, spec: 0.8 }, rod: {}, gear: {}, dress: { double: true, soft: 0.2, spec: 0.6 }, birds: { double: true, soft: 0.3 }, inside: {}, fish4: { double: true, soft: 0.2 }, beast: { double: true, soft: 0.2, spec: 0.8 }, birds2: { double: true, soft: 0.3 }, goods: { double: true, soft: 0.2, spec: 0.8 }, kit2: { double: true, soft: 0.2 }, dress2: { double: true, soft: 0.2, spec: 0.6 }, fish5: { double: true, soft: 0.2 }, kit3: { double: true, soft: 0.2, spec: 0.8 }, kit4: { double: true, soft: 0.2, spec: 0.8 }, deep: { double: true, soft: 0.2, spec: 0.8 } }
+const SHEETS = { house: {}, quay: {}, wild: {}, nature: LEAF, land: LEAF, fish: { double: true, soft: 0.2 }, fish2: { double: true, soft: 0.2 }, fish3: { double: true, soft: 0.2 }, prize: { double: true, soft: 0.2, spec: 0.8 }, rod: {}, gear: {}, dress: { double: true, soft: 0.2, spec: 0.6 }, birds: { double: true, soft: 0.3 }, inside: {}, fish4: { double: true, soft: 0.2 }, beast: { double: true, soft: 0.2, spec: 0.8 }, birds2: { double: true, soft: 0.3 }, goods: { double: true, soft: 0.2, spec: 0.8 }, kit2: { double: true, soft: 0.2 }, dress2: { double: true, soft: 0.2, spec: 0.6 }, fish5: { double: true, soft: 0.2 }, kit3: { double: true, soft: 0.2, spec: 0.8 }, kit4: { double: true, soft: 0.2, spec: 0.8 }, deep: { double: true, soft: 0.2, spec: 0.8 }, palm: LEAF }
+const NEWER = { palm: 'palm', serpent: 'deep', tentacle: 'deep', jelly: 'deep' } // redrawn since: the older ones of the same name are passed over
 export const CAST = ['marlow', 'ines', 'bram', 'yuki', 'tavi']
 export const parts = {}, cast = {}, mats = {}
 
@@ -41,9 +42,10 @@ export async function load(progress, extra) {
     mats[n] = model(c, b, SHEETS[n]); if (SHEETS[n] === LEAF) mats[n + '*'] = model(c, b, { ...LEAF, tree: true })
     g.scene.updateMatrixWorld(true); g.scene.traverse((o) => {
       if (!o.isMesh) return
-      const q = o.geometry; q.applyMatrix4(o.matrixWorld); q.computeBoundingBox()
+      const id = o.name.replace(/001$/, ''); if (NEWER[id] && NEWER[id] !== n) return
+      const q = o.geometry; q.applyMatrix4(o.matrixWorld); if (n === 'deep') q.rotateY(Math.PI / 2); q.computeBoundingBox() // the monsters are drawn facing sideways, like the fish
       // parts that can be recoloured: 1 wall, 2 roof, 3 trim, 4 door or hull (hair on heads), 5 glows at night, 6 leaves
-      parts[o.name.replace(/001$/, '')] = { geo: q, cls: marks(q, 8), sheet: n, box: q.boundingBox }
+      parts[id] = { geo: q, cls: marks(q, 8), sheet: n, box: q.boundingBox }
     })
   })])
   // leaves are lit as one soft mass instead of as separate cards
@@ -67,7 +69,8 @@ export function outfit(n) {
 export function dye(g, [a, b]) { const P = g.attributes.position, n = P.count, t = new Float32Array(n * 3); g.computeBoundingBox(); const q = g.boundingBox, X = q.max.x - q.min.x >= q.max.z - q.min.z, lo = X ? q.min.x : q.min.z, L = X ? q.max.x - lo : q.max.z - lo; for (let i = 0; i < n; i++) { const u = ((X ? P.getX(i) : P.getZ(i)) - lo) / L, k0 = X ? 1 - u : u, k = Math.min(1, Math.max(0, k0 * 1.5 - 0.25)); for (let j = 0; j < 3; j++) t[i * 3 + j] = b[j] + (a[j] - b[j]) * k } g.setAttribute('aTint', new THREE.BufferAttribute(t, 3)); return g }
 export const cousins = (list) => { for (const f of list) if (f.like) parts[f.id] = { ...parts[f.like], hue: f.hue } }
 // one model as its own mesh
-export function one(name, tint) { const p = parts[name], g = fx(p.geo.clone()); if (p.hue) dye(g, p.hue); if (tint) paint(g.attributes.aTint.array, g.attributes.aFx.array, 0, p.cls, tint); return new THREE.Mesh(g, mats[p.sheet]) }
+export function one(name, tint) { const p = parts[name], g = fx(p.geo.clone()); if (p.hue) dye(g, p.hue); if (tint) paint(g.attributes.aTint.array, g.attributes.aFx.array, 0, p.cls, tint); else if (LIT.test(p.sheet)) p.cls.forEach((c, i) => { if (c === 5) g.attributes.aFx.array[i * 2] = 255 }); return new THREE.Mesh(g, mats[p.sheet]) }
+const LIT = /^(fish|deep)/ // sea creatures whose lamps shine at night
 export function paint(T, F, at, cls, tint) {
   for (let i = 0; i < cls.length; i++) { const c = cls[i], h = tint[c] ?? 0xffffff, j = (at + i) * 3; T[j] = h >> 16; T[j + 1] = (h >> 8) & 255; T[j + 2] = h & 255; F[(at + i) * 2] = c === 5 ? 255 : 0; F[(at + i) * 2 + 1] = c === 6 ? 255 : 0 }
 }

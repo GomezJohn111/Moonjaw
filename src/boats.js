@@ -4,7 +4,7 @@ import { Builder, R, T, V, angle, clamp, lerp, offset, smooth } from './geo.js'
 import { P, at, flat, save, scene, step } from './core.js'
 import { BOATS, PAINTS, RIGS } from './data.js'
 import { one, paint, parts } from './assets.js'
-import { U, plain } from './render.js'
+import { U, plain, swell } from './render.js'
 import { blocked, ground, height, platformAt, region } from './world.js'
 import { stand } from './actors.js'
 import { ring, splash } from './splash.js'
@@ -13,6 +13,12 @@ import { crowd } from './crowd.js'
 import { sfx } from './audio.js'
 
 export const boats = []; const LONG = 3.5
+// the houseboat: a cabin with a roof, a stove pipe, a window with a light in it and a box of flowers. In metres, sitting behind the rower's back
+let cabinG; export function cabin() {
+  cabinG ??= (() => { const B = new Builder(), z = 0.98; B.add('box', 0xf4e6cc, T(0, 0.62, z, 0, 0, 0, 0.98, 0.74, 0.86)).add('box', 0x8a5a38, T(0, 0.28, z, 0, 0, 0, 1.04, 0.07, 0.92)); for (const s of [-1, 1]) { B.add('box', 0xcf4a38, T(s * 0.3, 1.13, z, 0, 0, -s * 0.62, 0.78, 0.06, 1.06)).add('box', 0x6b4329, T(s * 0.5, 0.63, z, 0, 0, 0, 0.02, 0.36, 0.4)).add('box', 0xffe08a, T(s * 0.508, 0.65, z, 0, 0, 0, 0.02, 0.26, 0.3), { glow: true }).add('box', 0x8a5a38, T(s * 0.55, 0.42, z, 0, 0, 0, 0.1, 0.09, 0.42)); for (const i of [-1, 0, 1]) B.add('ball', [0xf07a8a, 0xffd166, 0xf4f0ea][i + 1], T(s * 0.56, 0.5, z + i * 0.13, 0, 0, 0, 0.06)) }
+    for (const f of [-1, 1]) B.add('cone4', 0xf4e6cc, T(0, 1.13, z + f * 0.415, 0, 0, 0, 0.6, 0.32, 0.02)); B.add('box', 0x3f7f96, T(0, 0.55, z - 0.44, 0, 0, 0, 0.32, 0.56, 0.03)).add('ball', 0xffd166, T(0.1, 0.55, z - 0.465, 0, 0, 0, 0.025)).add('cyl', 0x4a4650, T(0.26, 1.36, z + 0.22, 0, 0, 0, 0.055, 0.44, 0.055)).add('cyl', 0x4a4650, T(0.26, 1.59, z + 0.22, 0, 0, 0, 0.08, 0.04, 0.08)); return B.build() })()
+  return new THREE.Mesh(cabinG.clone(), plain)
+}
 // the boat was modelled with its oars lying in it; take them out, so real ones can move
 function bare(geo) {
   const P = geo.attributes.position, I = geo.index, ids = new Map(), id = []; for (let i = 0; i < P.count; i++) { const k = `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`; if (!ids.has(k)) ids.set(k, ids.size); id.push(ids.get(k)) }
@@ -67,10 +73,11 @@ export function landing(b) { // the closest spot beside the boat where you can s
   let best = null; for (const m of [1.6, 2.2, 2.9, 3.7]) for (let i = 0; i < 20; i++) { const d = offset(b.dir, Math.cos(i / 20 * 6.283) * m, Math.sin(i / 20 * 6.283) * m), g = ground(d); if (g.h > -0.75 && g.h < 1.7 && !blocked(d, b.dir, 0.1)) { const c = m + (g.h < 0 ? 0.8 : 0); if (!best || c < best.c) best = { d, c } } if (best && m < 3) continue } return best?.d
 }
 const seat = V(), tilt = new THREE.Quaternion(), ax = V()
-export function seatOf(b, s) { const f = b.face, d = step(b.dir, f, s ? 0.85 : -0.45); return { dir: d, face: f, h: 0.32 + Math.sin(b.bob) * (0.03 + U.uWx.value.w * 0.07) } }
+export function seatOf(b, s) { const f = b.face, d = step(b.dir, f, s ? 0.85 : -0.45); return { dir: d, face: f, h: 0.32 + ride(b) } }
+const ride = (b) => Math.sin(b.bob) * (0.03 + U.uWx.value.w * 0.03) + swell(b.dir, -height(b.dir)) // how high the sea lifts it
 function dye(b) { // whoever steers brings their own colour
   const id = b.seats[0], look = id && (id === net.id ? save.look : crowd.get(id)?.look), want = (look && look.rig) || b.rig0
-  if (want !== b.rig) { b.rig = want; if (b.fit) { b.g.remove(b.fit); b.fit.geometry.dispose(); b.fit = null } const n = RIGS[want]?.model; if (n) { b.fit = one(n); b.fit.scale.setScalar(b.k); if (b.wide) b.fit.rotation.y = -Math.PI / 2; b.fit.position.y = 0.17; b.g.add(b.fit) } }
+  if (want !== b.rig) { b.rig = want; if (b.fit) { b.g.remove(b.fit); b.fit.geometry.dispose(); b.fit = null } const n = RIGS[want]?.model; if (n === 'b_house') { b.fit = cabin(); b.fit.position.y = 0.06; b.g.add(b.fit) } else if (n) { b.fit = one(n); b.fit.scale.setScalar(b.k); if (b.wide) b.fit.rotation.y = -Math.PI / 2; b.fit.position.y = 0.17; b.g.add(b.fit) } }
   if (!look) return; const col = PAINTS[look.boat || 0]?.col ?? b.own; if (col === b.col) return; b.col = col; const g = b.hull.geometry.attributes; paint(g.aTint.array, g.aFx.array, 0, parts.boat.cls, { 4: col }); g.aTint.needsUpdate = true
 }
 export function updateBoats(dt, t) {
@@ -78,7 +85,7 @@ export function updateBoats(dt, t) {
     b.bob += dt * 1.6; if (b.shove) { const l = b.shove.length(), d = step(b.dir, b.shove.clone().divideScalar(l), l * dt); if (height(d) < -0.5) b.dir.copy(d); b.shove.multiplyScalar(Math.exp(-3 * dt)); if (l < 0.2) b.shove = null } // knocked aside
     if (b.to) { const k = 1 - Math.exp(-7 * dt), d = angle(b.dir, b.to.dir) * R; if (!b.seats[0]) b.v = 0; else b.v = lerp(b.v, d * 7, 0.2); b.dir.lerp(b.to.dir, k).normalize(); b.face.lerp(b.to.face, k); flat(b.face, b.dir) }
     b.g.visible = !b.off && angle(b.dir, P.dir) * R < 95; if (!b.g.visible) continue; dye(b)
-    const sea = U.uWx.value.w; stand(b.g, b.dir, R + Math.sin(b.bob) * (0.03 + sea * 0.07) + 0.12, b.face); b.g.quaternion.multiply(tilt.setFromAxisAngle(ax.set(0, 0, 1), Math.sin(b.bob * 0.7 + b.i) * (0.03 + sea * 0.06) + b.turn * 0.09)).multiply(tilt.setFromAxisAngle(ax.set(1, 0, 0), -clamp(b.v, -4, 9) * 0.012 + Math.sin(b.bob * 0.9) * (0.012 + sea * 0.035) - (b.work * Math.sin(b.beat) * Math.min(1, Math.abs(b.v)) * 0.018)))
+    const sea = U.uWx.value.w; stand(b.g, b.dir, R + ride(b) + 0.12, b.face); b.g.quaternion.multiply(tilt.setFromAxisAngle(ax.set(0, 0, 1), Math.sin(b.bob * 0.7 + b.i) * (0.03 + sea * 0.1) + b.turn * 0.09)).multiply(tilt.setFromAxisAngle(ax.set(1, 0, 0), -clamp(b.v, -4, 9) * 0.012 + Math.sin(b.bob * 0.9) * (0.012 + sea * 0.07) - (b.work * Math.sin(b.beat) * Math.min(1, Math.abs(b.v)) * 0.018)))
     b.g.updateMatrixWorld(true); row(b, dt)
     const v = Math.abs(b.v); b.wake -= dt * (0.4 + v * 0.5); if (v > 0.8 && b.wake <= 0) { b.wake = 0.5; ring(step(b.dir, b.face, -1.5 * Math.sign(b.v)), 0.16 + v * 0.05); if (v > 4) splash(step(b.dir, b.face, 2.25), 3, 0.38) }
   }
