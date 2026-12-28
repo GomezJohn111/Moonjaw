@@ -1,6 +1,37 @@
 # Moonjaw
 
-A multiplayer fishing game on a small round planet.
+A cozy fishing game on a tiny planet, free in your browser.
+
+**[Play it now at moonjaw.site](https://moonjaw.site/)** on a phone or computer. No download.
+
+[![Moonjaw](public/og.jpg)](https://moonjaw.site/)
+
+- 7 islands to explore and 86 kinds of fish to catch
+- Play solo or with friends
+- Story quests, three daily jobs, eight world events and contests
+- Unlock coats, hats and boat paints
+- Four kinds of sea monster waiting under your boat
+
+## Screenshots
+
+| | |
+|---|---|
+| <img src="docs/images/islands.jpg" alt="An autumn island and its lake seen from above"> | <img src="docs/images/catch.jpg" alt="A catch card for a legendary fish, The Abyss King"> |
+| Islands to explore | Legendary catches |
+| <img src="docs/images/sea-monster.jpg" alt="A sea serpent circling a boat inside a red warning ring"> | <img src="docs/images/friends.jpg" alt="A group of characters standing together on a dock"> |
+| Sea monsters | Fish with friends |
+
+## How to play
+
+Walk to the water and hold to cast. When a fish bites, strike, then reel while it rests and let go when it runs. No bait, no bite: worms live in any soft ground, and Ines gives new players their first ones.
+
+**On a phone:** the left thumb walks or steers, the right thumb looks around, and the big button does whatever it says.
+
+**On a computer:** WASD walk or swim, Shift run, Space jump, Q dive, move or drag the mouse to look, Ctrl hides the cursor and locks the camera (Ctrl again gives it back), hold E to cast, press E to strike, hold E to reel and let go when the fish runs, X changes the bait, F boats, 1 to 5 what you hold, hold the mouse and let go to shoot, / or Enter chat, C change your look, I bag, L log, J notice board, N opens and closes the world map, Tab leaderboard, V lock or free the camera, P see through your own eyes, K craft, U skills, R use a power, G wave, M sound, Esc menu. At the telescope: wheel, + and −, or pinch to zoom, A and D to turn.
+
+## For developers
+
+Built with three.js and Vite, with a Node server or a Cloudflare Worker for the shared world.
 
     npm install
     npm run dev      # http://localhost:5183, for working on the game
@@ -8,8 +39,6 @@ A multiplayer fishing game on a small round planet.
 
     npm run build    # finished game in dist/
     npm start        # serves dist/ and the shared world together; prints the address for others on your Wi-Fi
-
-**Controls:** WASD walk or swim, Shift run, Space jump, Q dive, move or drag the mouse to look, Ctrl hides the cursor and locks the camera (Ctrl again gives it back), hold E to cast, press E to strike, hold E to reel and let go when the fish runs, X changes the bait, F boats, 1 to 5 what you hold, hold the mouse and let go to shoot, / or Enter chat, C change your look, I bag, L log, J notice board, N opens and closes the world map, Tab leaderboard, V lock or free the camera, P see through your own eyes, K craft, U skills, R use a power, G wave, M sound, Esc menu. At the telescope: wheel, + and −, or pinch to zoom, A and D to turn.
 
 | File | What to change there |
 |---|---|
