@@ -4,8 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#f4cfae" />
-  <title>Moonjaw</title>
-  <meta name="claude:search" content="A cosy 3D multiplayer fishing game on a small round planet, with storybook 3D characters and scenery in warm film-like light. Walk, swim, dive or row between a harbour, maple lake, snowy mountain, coral beach, willow marsh and volcano island. Catch 67 kinds of fish, some only at dawn, in storms or in lava, climb the lighthouse, enter fishing contests, dive for treasure, help the neighbours each day, build up the town together, trade for gear, change clothes and chat. Also: browser game, angling game, small planet game.">
+  <title>Moonjaw – free cozy fishing game in your browser</title>
+  <meta name="description" content="Moonjaw is a free cozy fishing game in your browser. Explore 7 islands on a tiny planet and catch 86 kinds of fish, solo or with friends." />
+  <link rel="canonical" href="https://moonjaw.site/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Moonjaw" />
+  <meta property="og:title" content="Moonjaw – free cozy fishing game in your browser" />
+  <meta property="og:description" content="Moonjaw is a free cozy fishing game in your browser. Explore 7 islands on a tiny planet and catch 86 kinds of fish, solo or with friends." />
+  <meta property="og:url" content="https://moonjaw.site/" />
+  <meta property="og:image" content="https://moonjaw.site/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":["VideoGame","WebApplication"],"name":"Moonjaw","url":"https://moonjaw.site/","image":"https://moonjaw.site/og.jpg","description":"Moonjaw is a free cozy fishing game in your browser. Explore 7 islands on a tiny planet and catch 86 kinds of fish, solo or with friends.","genre":["Fishing","Cozy","Adventure"],"gamePlatform":"Web browser","operatingSystem":"Any","applicationCategory":"GameApplication","playMode":["SinglePlayer","MultiPlayer"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <meta name="claude:search" content="A cosy 3D multiplayer fishing game on a small round planet, with storybook 3D characters and scenery in warm film-like light. Walk, swim, dive or row between a harbour, maple lake, snowy mountain, coral beach, willow marsh and volcano island. Catch 86 kinds of fish, some only at dawn, in storms or in lava, climb the lighthouse, enter fishing contests, dive for treasure, help the neighbours each day, build up the town together, trade for gear, change clothes and chat. Also: browser game, angling game, small planet game.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23295f94'/%3E%3Cpath d='M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z' fill='%23ffd166'/%3E%3C/svg%3E" />
   <style>
     /* what you see while the game loads: the little fish, afloat at dawn */
@@ -27,6 +39,7 @@
 <body>
   <canvas id="c" tabindex="-1" aria-label="Moonjaw game view"></canvas>
   <div id="ui"></div>
+  <noscript><p>Moonjaw is a free cozy fishing game in your browser. Explore 7 islands on a tiny planet and catch 86 kinds of fish, solo or with friends. Moonjaw needs JavaScript to play.</p></noscript>
   <div id="boot"><h1>Moonjaw</h1><div class="sun"></div><div class="sea s1"></div><svg viewBox="5 9 24 14" aria-hidden="true"><path d="M6 16q9-9 17 0l5-5v10l-5-5q-8 9-17 0z" fill="#ffd166"/><circle cx="11" cy="15.200" r="1.100" fill="#2a3048"/></svg><div class="sea s2"></div><div class="sea s3"></div>
     <div class="low"><div class="tips" aria-hidden="true"><span>When a fish runs, let go. When it rests, reel.</span><span>No bait, no bite. Worms live in any soft ground.</span><span>Some fish only come up at dawn, at night or in a storm.</span><span>Red flags in the water mean: something lives here that bites back.</span></div><div class="meter" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div></div></div>
   <script type="module" src="/src/main.js"></script>
