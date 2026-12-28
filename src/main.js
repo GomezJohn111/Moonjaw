@@ -675,8 +675,9 @@ function step(dt) {
   else { ui.prompt('', '', ui.advance ? 'Next' : ' '); ui.prompt2('') }
 
   if (G.mode === 'wait' || G.mode === 'bite' || G.mode === 'reel') {
-    const d = bobDir(); stand(bob, d, R + level(d) + (level(d) ? 0 : swell(d, -height(d))) + 0.04 + Math.sin(t * 2.4) * 0.03 - (G.mode === 'reel' ? 0.05 : G.dip * 0.22), P.face); U.uBob.value.set(d.x * R, d.y * R, d.z * R, G.mode === 'wait' ? 0.45 + G.dip : 1)
-    if (G.mode === 'reel') { hunter.show(!G.fight.haul); const a = G.fight.run ? G.fight.dir : Math.cos(G.fight.sway) > 0 ? 1 : -1, side = V().crossVectors(P.face, P.dir); hunter.dir = d; hunter.face.copy(side.multiplyScalar(a).add(P.face)); hunter.h = G.fight.hot ? LAVA - 0.02 : Math.max(height(d) + 0.12, -0.22 - hunter.len * 0.12); { const L = G.fight.leap > 0 ? 1 - G.fight.leap / 0.95 : 0; if (G.fight.stuck) hunter.h = Math.max(height(d) + 0.1, -1.4 - hunter.len * 0.1); hunter.tilt = L ? (L - 0.5) * 2 : 0; if (L) hunter.h = level(d) - 0.3 + Math.sin(L * Math.PI) * (1 + Math.min(1.3, hunter.len)) } if (level(d) && !G.fight.hot && !(G.fight.leap > 0)) hunter.h = level(d) - 0.7; hunter.place(U.uLight.value); if (level(d)) hunter.s.visible = false; hunter.beat(dt, G.fight.leap > 0 ? 4 : G.fight.run ? 3.2 : 1.6); if (G.fight.run && Math.random() < dt * 14) splash(d, 3, 0.8) }
+    let d = bobDir(); if (G.mode === 'reel') d = G.fight.spot = (G.fight.spot || G.cast.to).clone().lerp(d, 1 - Math.exp(-12 * dt)).normalize(); stand(bob, d, R + level(d) + (level(d) ? 0 : swell(d, -height(d))) + 0.04 + Math.sin(t * 2.4) * 0.03 - (G.mode === 'reel' ? 0.05 : G.dip * 0.22), P.face); U.uBob.value.set(d.x * R, d.y * R, d.z * R, G.mode === 'wait' ? 0.45 + G.dip : 1)
+    if (G.mode === 'bite' && hunter.dir) { hunter.show(true); hunter.tilt = 0; const was = hunter.dir.clone(), k = 1 - Math.exp(-16 * dt); hunter.face.lerp(flat(d.clone().sub(was), was), k * 0.3); flat(hunter.face, d); hunter.hang(d); hunter.dir.lerpVectors(was, hunter.dir, k).normalize(); hunter.place(U.uLight.value); if (level(d)) hunter.s.visible = false; hunter.beat(dt, 2.4) } // it takes the bait in its mouth
+    if (G.mode === 'reel') { hunter.show(!G.fight.haul); const a = G.fight.dir || 1, side = V().crossVectors(P.face, P.dir); hunter.face.lerp(side.multiplyScalar(a).addScaledVector(P.face, G.fight.run ? -0.15 : -1.1).normalize(), 1 - Math.exp(-7 * dt)); flat(hunter.face, d); const h0 = hunter.h, t0 = hunter.tilt; hunter.h = G.fight.hot ? LAVA - 0.02 : Math.max(height(d) + 0.12, -0.22 - hunter.len * 0.12); { const L = G.fight.leap > 0 ? 1 - G.fight.leap / 0.95 : 0; if (G.fight.stuck) hunter.h = Math.max(height(d) + 0.1, -1.4 - hunter.len * 0.1); hunter.tilt = L ? (L - 0.5) * 2 : 0; if (L) hunter.h = level(d) - 0.3 + Math.sin(L * Math.PI) * (1 + Math.min(1.3, hunter.len)) } if (level(d) && !G.fight.hot && !(G.fight.leap > 0)) hunter.h = level(d) - 0.7; { const k = 1 - Math.exp(-13 * dt); hunter.h = lerp(h0, hunter.h, k); hunter.tilt = lerp(t0, hunter.tilt, k) } hunter.hang(d); hunter.place(U.uLight.value); if (level(d)) hunter.s.visible = false; hunter.beat(dt, G.fight.leap > 0 ? 4 : G.fight.run ? 3.2 : 1.6); if (G.fight.run && Math.random() < dt * 14) splash(d, 3, 0.8) }
   }
   snags(G.mode === 'reel' && !(level(G.cast.to) > 1) ? G.fight : null, G.cast?.to, dt)
   const bp = bangOn ? bob.position.clone().addScaledVector(P.dir, 0.5).project(cam) : null; ui.bang(bp && { x: (bp.x * 0.5 + 0.5) * innerWidth, y: (-bp.y * 0.5 + 0.5) * innerHeight })
@@ -772,9 +773,14 @@ function titleCast(t) {
 }
 const nextGiant = () => { const t = net.now() - GIANT.first; return t < 0 ? -t : GIANT.every - t % GIANT.every }
 const tipAt = () => (me.a.tip ? me.a.tip.getWorldPosition(V()) : at(P.dir, P.h + 1.4))
+const lip = V(), pullUp = V(), UP = V(0, 1, 0)
 function drawLine() {
   if (!line.visible || !me.a.tip) return
-  me.a.root.updateWorldMatrix(true, true); hang(line, tipAt(), bob.position.clone().addScaledVector(P.dir, 0.24), P.dir, G.mode === 'reel' || G.mode === 'haul' ? 0.5 * (1 - (G.fight?.tension || 0)) : G.mode === 'fly' ? 0.1 : 0.75)
+  me.a.root.updateWorldMatrix(true, true); const tip = tipAt(), sag = G.mode === 'reel' || G.mode === 'haul' ? 0.5 * (1 - (G.fight?.tension || 0)) : G.mode === 'fly' ? 0.1 : 0.75
+  if (G.mode === 'reel' && !G.fight.haul && hunter.dir) { // hooked: the line ends in its mouth, whatever it does, and the float rides on the line just above
+    hunter.mouth(lip); const l = pullUp.copy(tip).sub(lip).length(), k = Math.min(0.5, (0.8 + hunter.len * 0.5) / l); bob.position.copy(lip).addScaledVector(pullUp, k).addScaledVector(P.dir, -Math.sin(k * Math.PI) * sag * 0.5); bob.quaternion.setFromUnitVectors(UP, pullUp.divideScalar(l)); return hang(line, tip, lip, P.dir, sag)
+  }
+  hang(line, tip, bob.position.clone().addScaledVector(P.dir, 0.24), P.dir, sag)
 }
 
 // ---------- camera ----------

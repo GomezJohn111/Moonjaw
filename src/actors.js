@@ -166,7 +166,7 @@ function struggle(p, dt, t, k, f) {
 }
 // the rod bows towards the fish, and its tip goes with it
 function bow(p, dt, F, pose, k) {
-  const x = p.flex; if (!x || !p.tip) return; const v = x.v, c = F ? 0.22 + k * 1.15 + F.heave * 0.35 * (0.3 + k) + F.jerk * 0.5 : pose === 'charge' ? -0.0 : 0.02, s = F ? -F.side * (0.05 + k * 0.16) : 0; x.d = ((x.d || 0) + (c - v.x) * 190 * dt) * Math.exp(-13 * dt); v.x = clamp(v.x + x.d * dt, 0.001, 2.1); v.y = lerp(v.y, s, 1 - Math.exp(-10 * dt)); const a = v.x; p.tip.position.set(x.at.x + v.y * x.H, x.H * Math.sin(a) / a, x.at.z + x.H * (1 - Math.cos(a)) / a)
+  const x = p.flex; if (!x || !p.tip) return; const v = x.v, c = F ? 0.22 + k * 1.15 + F.heave * 0.35 * (0.3 + k) + F.jerk * 0.5 : pose === 'charge' ? -0.0 : 0.02, s = F ? -F.side * (0.05 + k * 0.16) : 0; x.d = ((x.d || 0) + (c - v.x) * 190 * dt) * Math.exp(-13 * dt); v.x = clamp(v.x + x.d * dt, 0.001, 2.1); v.y = lerp(v.y, s, 1 - Math.exp(-10 * dt)); const a = v.x; p.tip.position.set(x.at.x + v.y * x.H, x.H * Math.sin(a) / a - x.at.z * Math.sin(a), x.at.z * Math.cos(a) + x.H * (1 - Math.cos(a)) / a) /* the same sums as FLEX in render.js, or the line comes off the rod */
 }
 // going under: k from 0 (thrashing at the surface) to 1 (limp, arms drifting up)
 function sink(p, dt, t, k) {

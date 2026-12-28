@@ -14,7 +14,7 @@ const geos = {}, skins = {}
 function body(f) { // one metre long, head towards +z, with the tail marked for the swimming bend
   if (geos[f.id]) return geos[f.id]; const p = parts[f.id], b = p.box, L = b.max.x - b.min.x, g = p.geo.clone()
   g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeScale(1 / L, 1 / L, 1 / L)).multiply(new THREE.Matrix4().makeTranslation(-(b.max.x + b.min.x) / 2, -(b.max.y + b.min.y) / 2, -(b.max.z + b.min.z) / 2)))
-  const q = g.attributes.position, n = q.count, fx = new Float32Array(n * 2); for (let i = 0; i < n; i++) { fx[i * 2 + 1] = clamp(0.5 - q.getZ(i)); fx[i * 2] = p.cls[i] === 5 ? 1 : 0 } g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); if (p.hue) dye(g, p.hue); g.deleteAttribute('color'); return (geos[f.id] = g)
+  const q = g.attributes.position, n = q.count, fx = new Float32Array(n * 2); for (let i = 0; i < n; i++) { fx[i * 2 + 1] = clamp(0.5 - q.getZ(i)); fx[i * 2] = p.cls[i] === 5 ? 1 : 0 } g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true)); if (p.hue) dye(g, p.hue); g.deleteAttribute('color'); g.computeBoundingBox(); { const z = g.boundingBox.max.z, m = V(0, 0, 0); let k = 0; for (let i = 0; i < n; i++) if (q.getZ(i) > z - 0.05) { m.x += q.getX(i); m.y += q.getY(i); k++ } g.userData.mouth = m.divideScalar(k || 1).setZ(z - 0.02) } return (geos[f.id] = g) // mouth: where a hook sits
 }
 const skin = (s) => (skins[s] ??= model(mats[s].uniforms.tMap.value, mats[s].uniforms.tNrm.value, { double: true, soft: 0.2, swim: 7 }))
 const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); for (const [n, k] of [['aTint', 3], ['aFx', 2]]) flat.setAttribute(n, new THREE.BufferAttribute(new Float32Array(4 * k), k))
@@ -30,6 +30,8 @@ export function swimmer() {
     stand(g, q.dir, R + q.h, q.face); g.rotateX(q.tilt); const floor = Math.max(height(q.dir) + 0.06, q.h - 1.5), drop = q.h - floor, up = Math.max(0.35, light.dot(q.dir)); const d = step(q.dir, light, -drop / up * 0.8)
     s.visible = g.visible && drop > 0.1; if (s.visible) { stand(s, d, R + floor, q.face); const k = q.len * (1 + drop * 0.35); s.scale.set(k * 0.62, 1, k * 1.25); s.material.uniforms.uK.value = 1 / (1 + drop * 0.35) }
   }
+  q.mouth = (out) => { g.updateWorldMatrix(true, false); return out.copy(q.m.geometry.userData.mouth).applyMatrix4(g.matrixWorld) }
+  q.hang = (d) => { q.dir = d.clone().addScaledVector(q.face, -(q.len * 0.48 * Math.cos(q.tilt)) / R).normalize() } // the mouth stays over d and the body trails behind it
   q.show(false); return q
 }
 export const looks = (f, cm) => clamp(0.34 + cm / 105, 0.42, f.at === 'open' || f.at === 'trench' || f.at === 'wreck' ? 4.2 : 2.9) // drawn a little larger than life, so small ones can still be seen
